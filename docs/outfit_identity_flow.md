@@ -54,6 +54,16 @@ Extract `label` + `color` are a **proposal**, not the closet title. At create / 
 | `closetCreateIgnoreReason` | Defense in depth: junk peek label, unusable box, soft low-confidence → `ignored_*` (no tile, no ask). |
 | `hygienizeClosetAppearance` | `ignore` for junk peek labels; `rename` when a kept item’s type/color/label is cleaned (e.g. bare scrap type → subcategory, olive-as-black color). |
 
+### Extract prompt (type-first)
+
+Outfit extraction (`src/llm/prompts/outfit_extraction.ts` + schema) asks for **type-only** `label` and color **only** in `color` (examples: baseball cap / leather jacket; olive-cap and light-jeans lighting traps called out). Hygiene still corrects leftovers.
+
+After changing that prompt or schema, bust the smoke extract cache so Claude re-runs:
+
+```bash
+npm run extract:smoke -- --reuse-extract --bust-extract-cache
+```
+
 Plan: [`.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md`](../.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md).
 
 ## Happy path (queue)

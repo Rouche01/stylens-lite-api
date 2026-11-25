@@ -42,7 +42,8 @@ const OUTFIT_EXTRACTION_SCHEMA_V2 = {
 				properties: {
 					label: {
 						type: "string",
-						description: "Descriptive name of the clothing item e.g. 'black leather bomber jacket'",
+						description:
+							"Type-first garment name WITHOUT a leading color — e.g. baseball cap, leather jacket, jeans (not 'black baseball cap')",
 					},
 					category: {
 						type: "string",
@@ -64,7 +65,8 @@ const OUTFIT_EXTRACTION_SCHEMA_V2 = {
 					},
 					color: {
 						type: "string",
-						description: "Primary color as a plain word e.g. black, navy, olive",
+						description:
+							"Primary color ONLY here — single word or hyphen shade (black, navy, olive, light-blue). Do not put color in label. Caps: faded olive ≠ black; light denim ≠ gray.",
 					},
 					pattern: {
 						type: "string",

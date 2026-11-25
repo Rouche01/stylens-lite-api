@@ -38,7 +38,7 @@ npm run extract:smoke
 # or: npm run extract:smoke -- /path/to/outfits-set-v1 photo1.jpg photo2.jpg
 # debug only: npm run extract:smoke -- --no-reset
 # identity iteration: npm run extract:smoke -- --reuse-extract
-# force Claude: npm run extract:smoke -- --reuse-extract --bust-extract-cache
+# force Claude (required after outfit extraction prompt/schema changes): npm run extract:smoke -- --reuse-extract --bust-extract-cache
 
 npm run eval:ui   # http://127.0.0.1:8788 — boxes + system identity + your labels
 ```
