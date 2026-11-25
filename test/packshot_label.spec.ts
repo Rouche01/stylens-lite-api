@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { packshotColorHint, packshotTypeLabel } from '../src/services/closet_face';
+import { closetTypePhrase } from '../src/utils/closet_appearance';
 
 describe('packshotTypeLabel', () => {
 	it('prefers footwear subcategory over a boots-biased free-text label', () => {
@@ -36,13 +37,30 @@ describe('packshotTypeLabel', () => {
 				category: 'footwear',
 			})
 		).toBe('shoe');
+		// Type-only: color stripped via shared closetTypePhrase (same as D1 hygiene).
 		expect(
 			packshotTypeLabel({
 				label: 'white leather sneakers',
 				category: 'footwear',
 				subcategory: null,
 			})
-		).toBe('white leather sneakers');
+		).toBe('leather sneakers');
+	});
+
+	it('delegates type hygiene to closetTypePhrase (no second stripper)', () => {
+		expect(
+			packshotTypeLabel({
+				label: 'black baseball cap',
+				category: 'accessory',
+				subcategory: 'hat',
+			})
+		).toBe(
+			closetTypePhrase({
+				label: 'black baseball cap',
+				category: 'accessory',
+				subcategory: 'hat',
+			})
+		);
 	});
 
 	it('strips color from accessory labels so olive caps are not prompted as black', () => {

@@ -7,10 +7,9 @@
  * - color — hygiened primary color word → D1 `closet_items.color`
  * - label — display string (usually "{color} {typeLabel}") → D1 `closet_items.label`
  *
- * Extract LLM labels often bake a wrong color into `label` ("black baseball cap"
- * for an olive cap). Identity already measures crop HSL — use that when extract
- * color conflicts. Packshot must call this pipeline (via thin wrappers), not invent
- * a second stripper.
+ * Single hygiene entrypoint: `hygienizeClosetAppearance` (alias `reconcileClosetAppearance`).
+ * Stages: junk/over-specific rename → type normalize → color reconcile → compose label.
+ * Packshot helpers must wrap this module — no second stripper.
  */
 
 /** Same shape as identity crop HSL (avoid utils → services import). */
@@ -26,6 +25,20 @@ const COLOR_WORD_RE =
 const DARK_EXTRACT_RE = /\b(black|charcoal|ebony|ink|midnight)\b/i;
 const WHITE_EXTRACT_RE = /\b(white|off[\s-]?white|ivory|cream)\b/i;
 
+/** Free-text “types” that are scrap / non-items — rename to subcategory, never invent a tile. */
+const JUNK_TYPE_PHRASE_RE = /^(band|strip|hem|scrap|sliver|peek|edge|corner|fragment)$/i;
+
+const FOOTWEAR_SUBTYPES = new Set([
+	'sneakers',
+	'boots',
+	'loafers',
+	'heels',
+	'flats',
+	'sandals',
+	'slippers',
+	'socks',
+]);
+
 function isNearBlack(hsl: AppearanceColorSignature): boolean {
 	return hsl.l < 0.22 && hsl.s < 0.18;
 }
@@ -33,6 +46,19 @@ function isNearBlack(hsl: AppearanceColorSignature): boolean {
 /** Mirrors identity `isDarkNeutral` — olive/sage stay out via saturation. */
 function isDarkNeutral(hsl: AppearanceColorSignature): boolean {
 	return hsl.l < 0.38 && hsl.s < 0.28;
+}
+
+function normalizeTaxonomy(value?: string | null): string {
+	return (value || '').trim().toLowerCase();
+}
+
+/** Strip silhouette-biasing footwear words from free-text labels. */
+export function stripFootwearStyleWords(label: string): string {
+	return label
+		.replace(/\b(chelsea|combat|chukka|ankle|knee-high|knee high)\b/gi, ' ')
+		.replace(/\bboots?\b/gi, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
 
 export type ClosetAppearanceInput = {
@@ -49,7 +75,7 @@ export type ClosetAppearance = {
 	label: string;
 	/** Hygiened primary color word. Persisted as `closet_items.color`. */
 	color: string;
-	/** True when color and/or label were corrected from crop pixels. */
+	/** True when color and/or label were corrected from crop pixels or type cleanup. */
 	reconciled: boolean;
 	/** Hygiened type phrase (not a D1 column yet). Packshot type prompts use this story. */
 	typeLabel: string;
@@ -64,19 +90,37 @@ export function stripColorWordsFromLabel(label: string): string {
 		.trim();
 }
 
+function subcategoryFallback(subcategory: string, category: string): string {
+	if (subcategory) return subcategory.replace(/-/g, ' ');
+	if (category) return category;
+	return 'garment';
+}
+
 /**
  * Type phrase for prompts / display composition.
- * Prefers subcategory when the stripped label is empty or only noise.
+ * Prefers subcategory when the stripped label is empty, junk, or only noise.
+ * Footwear: prefer known subcategory over boots-biased free-text (same as former packshot stripper).
  */
 export function closetTypePhrase(options: {
 	label: string;
 	category?: string | null;
 	subcategory?: string | null;
 }): string {
-	const category = (options.category || '').trim().toLowerCase();
-	const subcategory = (options.subcategory || '').trim().toLowerCase();
+	const category = normalizeTaxonomy(options.category);
+	const subcategory = normalizeTaxonomy(options.subcategory);
 	const stripped = stripColorWordsFromLabel(options.label);
 	const lower = stripped.toLowerCase();
+
+	if (category === 'footwear') {
+		if (subcategory && FOOTWEAR_SUBTYPES.has(subcategory)) {
+			return subcategory;
+		}
+		const cleaned = stripFootwearStyleWords(stripped);
+		if (cleaned && cleaned.length >= 2 && !/^(a|an|the)$/i.test(cleaned)) {
+			return cleaned;
+		}
+		return 'shoe';
+	}
 
 	if (category === 'accessory') {
 		if (subcategory === 'hat') {
@@ -91,12 +135,14 @@ export function closetTypePhrase(options: {
 		}
 	}
 
-	if (stripped && stripped.length >= 2 && !/^(a|an|the)$/i.test(stripped)) {
+	// Junk / over-specific scrap phrases → taxonomy fallback (createGate still owns ignore).
+	if (!stripped || JUNK_TYPE_PHRASE_RE.test(stripped) || /^(a|an|the)$/i.test(stripped)) {
+		return subcategoryFallback(subcategory, category);
+	}
+	if (stripped.length >= 2) {
 		return stripped;
 	}
-	if (subcategory) return subcategory.replace(/-/g, ' ');
-	if (category) return category;
-	return 'garment';
+	return subcategoryFallback(subcategory, category);
 }
 
 /**
@@ -146,9 +192,29 @@ export function extractColorConflictsWithCrop(
 }
 
 /**
- * Reconcile extract label/color with crop pixels for closet UI + downstream packshot.
+ * Whether a hygiened color should be passed as a generative packshot hint.
+ * Accessories: omit — reference pixels win (olive→black failure mode).
  */
-export function reconcileClosetAppearance(input: ClosetAppearanceInput): ClosetAppearance {
+export function appearanceColorHint(options: {
+	color?: string | null;
+	category?: string | null;
+}): string | null {
+	const color = options.color?.trim() || '';
+	if (!color) return null;
+	if (normalizeTaxonomy(options.category) === 'accessory') return null;
+	return color;
+}
+
+/**
+ * Single hygiene entrypoint for create / ask→new / packshot / preview / backfill.
+ *
+ * Ordered stages:
+ * 1. Junk / over-specific type cleanup (rename via taxonomy; createGate still drops ignore rows)
+ * 2. Type normalize (subcategory maps, strip color + footwear style bias)
+ * 3. Color reconcile (crop HSL when extract conflicts)
+ * 4. Compose display `label`
+ */
+export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetAppearance {
 	const typeLabel = closetTypePhrase(input);
 	const extractColor = (input.color || '').trim();
 	const crop = input.cropColor;
@@ -171,3 +237,6 @@ export function reconcileClosetAppearance(input: ClosetAppearanceInput): ClosetA
 
 	return { label, color, typeLabel, reconciled };
 }
+
+/** Alias used by create / ask→new — same as `hygienizeClosetAppearance`. */
+export const reconcileClosetAppearance = hygienizeClosetAppearance;

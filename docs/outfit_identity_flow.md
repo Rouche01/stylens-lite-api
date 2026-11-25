@@ -18,7 +18,7 @@ Face source (read preference): `flatlay` > `cutout` > `crop`
 
 ## Appearance / label hygiene (contract)
 
-Extract `label` + `color` are a **proposal**, not the closet title. At create / ask→new the API runs one hygiene pipeline (`reconcileClosetAppearance` in `src/utils/closet_appearance.ts`) and persists the result. Packshot prompts must tell the **same** type/color story as D1 — no second ad-hoc stripper that drifts from the tile.
+Extract `label` + `color` are a **proposal**, not the closet title. At create / ask→new the API runs one hygiene pipeline (`hygienizeClosetAppearance` / `reconcileClosetAppearance` in `src/utils/closet_appearance.ts`) and persists the result. Stages: junk/over-specific rename → type normalize (incl. footwear subcategory) → color reconcile → compose `label`. Packshot `packshotTypeLabel` / `packshotColorHint` are **thin wrappers** over that module — no second ad-hoc stripper.
 
 ### Canonical fields
 
