@@ -15,44 +15,89 @@ describe('closet appearance', () => {
 		expect(stripColorWordsFromLabel('light blue jeans')).toBe('jeans');
 	});
 
-	it('maps accessory hats to baseball cap type', () => {
-		expect(
-			closetTypePhrase({
-				label: 'black baseball cap',
-				category: 'accessory',
-				subcategory: 'hat',
-			})
-		).toBe('baseball cap');
-	});
-
-	it('prefers footwear subcategory over boots-biased free-text', () => {
-		expect(
-			closetTypePhrase({
-				label: 'black boots',
-				category: 'footwear',
-				subcategory: 'sneakers',
-			})
-		).toBe('sneakers');
-	});
-
-	it('falls back to shoe when footwear free-text is only style bias', () => {
-		expect(
-			closetTypePhrase({
-				label: 'black chelsea boots',
-				category: 'footwear',
-				subcategory: null,
-			})
-		).toBe('shoe');
-	});
-
-	it('renames junk type phrases to subcategory', () => {
-		expect(
-			closetTypePhrase({
-				label: 'band',
-				category: 'bottom',
-				subcategory: 'jeans',
-			})
-		).toBe('jeans');
+	describe('closetTypePhrase (type normalize)', () => {
+		it.each([
+			// footwear
+			{
+				name: 'prefers sneakers subcategory over boots-biased label',
+				input: { label: 'black boots', category: 'footwear', subcategory: 'sneakers' },
+				want: 'sneakers',
+			},
+			{
+				name: 'uses boots subcategory when taxonomy says boots',
+				input: { label: 'black leather boots', category: 'footwear', subcategory: 'boots' },
+				want: 'boots',
+			},
+			{
+				name: 'falls back to shoe when free-text is only footwear style bias',
+				input: { label: 'black chelsea boots', category: 'footwear', subcategory: null },
+				want: 'shoe',
+			},
+			{
+				name: 'keeps leather sneakers when no footwear subcategory',
+				input: { label: 'white leather sneakers', category: 'footwear', subcategory: null },
+				want: 'leather sneakers',
+			},
+			// accessories
+			{
+				name: 'maps hat + baseball cap phrase to baseball cap',
+				input: { label: 'black baseball cap', category: 'accessory', subcategory: 'hat' },
+				want: 'baseball cap',
+			},
+			{
+				name: 'collapses bare cap alias to hat',
+				input: { label: 'cap', category: 'accessory', subcategory: 'hat' },
+				want: 'hat',
+			},
+			{
+				name: 'collapses purse alias to bag',
+				input: { label: 'black purse', category: 'accessory', subcategory: 'bag' },
+				want: 'bag',
+			},
+			{
+				name: 'keeps leather tote bag refinement',
+				input: { label: 'leather tote bag', category: 'accessory', subcategory: 'bag' },
+				want: 'leather tote bag',
+			},
+			// bottoms / tops / outerwear
+			{
+				name: 'prefers jeans over pants alias',
+				input: { label: 'black pants', category: 'bottom', subcategory: 'jeans' },
+				want: 'jeans',
+			},
+			{
+				name: 'strips skinny style bias to jeans',
+				input: { label: 'skinny jeans', category: 'bottom', subcategory: 'jeans' },
+				want: 'jeans',
+			},
+			{
+				name: 'collapses graphic tee to t-shirt',
+				input: { label: 'graphic tee', category: 'top', subcategory: 't-shirt' },
+				want: 't-shirt',
+			},
+			{
+				name: 'keeps leather jacket refinement',
+				input: { label: 'black leather jacket', category: 'outerwear', subcategory: 'jacket' },
+				want: 'leather jacket',
+			},
+			{
+				name: 'prefers hoodie when free-text conflicts',
+				input: { label: 'sweater', category: 'top', subcategory: 'hoodie' },
+				want: 'hoodie',
+			},
+			{
+				name: 'renames junk band phrase to jeans',
+				input: { label: 'band', category: 'bottom', subcategory: 'jeans' },
+				want: 'jeans',
+			},
+			{
+				name: 'keeps tank-top taxonomy slug',
+				input: { label: 'tank', category: 'top', subcategory: 'tank-top' },
+				want: 'tank-top',
+			},
+		])('$name', ({ input, want }) => {
+			expect(closetTypePhrase(input)).toBe(want);
+		});
 	});
 
 	it('detects black extract vs olive crop conflict', () => {

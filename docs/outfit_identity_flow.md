@@ -25,7 +25,7 @@ Extract `label` + `color` are a **proposal**, not the closet title. At create / 
 | Concept | Stored? | Meaning |
 |---------|---------|---------|
 | `subcategory` | D1 `closet_items.subcategory` | Taxonomy slug (`hat`, `sneakers`, `jeans`, …). Unchanged by hygiene. |
-| Type phrase (`typeLabel`) | Not a column (yet) | Hygiened “what it is” — color words stripped; subcategory fallback when free-text is empty/noise. Built by `closetTypePhrase` / `packshotTypeLabel` (footwear prefers subcategory). |
+| Type phrase (`typeLabel`) | Not a column (yet) | Hygiened “what it is” — color + light style bias stripped; prefer specific subcategory (or alias collapse) unless free-text clearly refines it (`leather jacket`, `baseball cap`). Built by `closetTypePhrase` / `packshotTypeLabel`. |
 | `color` | D1 `closet_items.color` | Hygiened primary color word. Prefer crop HSL when extract conflicts (e.g. olive pixels vs “black”). |
 | `label` | D1 `closet_items.label` | **Display string** for list/detail/rename. Usually `"{color} {typePhrase}"`. Prefer keeping this column as display (no separate `display_label` for now). |
 

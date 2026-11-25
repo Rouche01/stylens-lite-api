@@ -39,6 +39,68 @@ const FOOTWEAR_SUBTYPES = new Set([
 	'socks',
 ]);
 
+/** Taxonomy slugs specific enough to prefer over vague / conflicting free-text. */
+const SPECIFIC_SUBCATEGORIES = new Set([
+	't-shirt',
+	'shirt',
+	'sweater',
+	'hoodie',
+	'sweatshirt',
+	'tank-top',
+	'polo',
+	'crop-top',
+	'jeans',
+	'pants',
+	'shorts',
+	'skirt',
+	'sweatpants',
+	'leggings',
+	'jacket',
+	'coat',
+	'blazer',
+	'vest',
+	'cardigan',
+	'dress',
+	'jumpsuit',
+	'suit',
+	'bag',
+	'hat',
+	...FOOTWEAR_SUBTYPES,
+]);
+
+/**
+ * Free-text phrases that mean the same as the subcategory (collapse to taxonomy display).
+ * Keys are subcategory slugs; values are normalized aliases (lowercase, single spaces).
+ */
+const SUBCATEGORY_ALIASES: Record<string, readonly string[]> = {
+	't-shirt': ['tee', 't shirt', 'tshirt', 'top', 'tops'],
+	shirt: ['button down', 'button-down', 'button up', 'button-up'],
+	hoodie: ['hooded sweatshirt'],
+	sweatshirt: ['crewneck'],
+	'tank-top': ['tank', 'tanktop', 'sleeveless top'],
+	'crop-top': ['crop', 'cropped top'],
+	jeans: ['denim', 'denims', 'denim pants', 'denim trousers', 'trousers', 'pants'],
+	pants: ['trousers', 'chinos', 'slacks'],
+	shorts: ['short'],
+	sweatpants: ['joggers', 'sweats'],
+	leggings: ['tights'],
+	jacket: ['coat'], // only when sub is jacket and free-text is bare "coat" — rare; coat sub keeps coat
+	sneakers: ['sneaker', 'trainers', 'trainer', 'shoes', 'shoe', 'kicks'],
+	boots: ['boot'],
+	heels: ['heel', 'pumps'],
+	flats: ['flat'],
+	sandals: ['sandal'],
+	slippers: ['slipper'],
+	bag: ['purse', 'handbag', 'tote'],
+	hat: ['cap', 'beanie'],
+	dress: ['frock'],
+	suit: ['suit set'],
+};
+
+/** Style / silhouette bias to strip before deciding (evidence: skinny jeans, graphic tee noise). */
+const APPAREL_STYLE_WORD_RE =
+	/\b(skinny|slim|straight|flared|bootcut|mom|boyfriend|ripped|distressed|graphic|oversized|vintage|basic|plain|relaxed|cropped|fitted|loose|baggy)\b/gi;
+
 function isNearBlack(hsl: AppearanceColorSignature): boolean {
 	return hsl.l < 0.22 && hsl.s < 0.18;
 }
@@ -52,6 +114,36 @@ function normalizeTaxonomy(value?: string | null): string {
 	return (value || '').trim().toLowerCase();
 }
 
+function normalizePhrase(value: string): string {
+	return value
+		.trim()
+		.toLowerCase()
+		.replace(/-/g, ' ')
+		.replace(/\s+/g, ' ');
+}
+
+/** Taxonomy display — keep hyphenated compounds (`t-shirt`, `tank-top`) as in extract schema. */
+function displaySubcategory(subcategory: string): string {
+	return subcategory;
+}
+
+function subcategoryFallback(subcategory: string, category: string): string {
+	if (subcategory && subcategory !== 'other') return displaySubcategory(subcategory);
+	if (category) return category;
+	return 'garment';
+}
+
+function isNoisePhrase(phrase: string): boolean {
+	return !phrase || JUNK_TYPE_PHRASE_RE.test(phrase) || /^(a|an|the)$/i.test(phrase);
+}
+
+function stripApparelStyleWords(label: string): string {
+	return label
+		.replace(APPAREL_STYLE_WORD_RE, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
 /** Strip silhouette-biasing footwear words from free-text labels. */
 export function stripFootwearStyleWords(label: string): string {
 	return label
@@ -59,6 +151,28 @@ export function stripFootwearStyleWords(label: string): string {
 		.replace(/\bboots?\b/gi, ' ')
 		.replace(/\s+/g, ' ')
 		.trim();
+}
+
+function isSubcategoryAlias(subcategory: string, phrase: string): boolean {
+	const normalized = normalizePhrase(phrase);
+	if (!normalized) return true;
+	const display = normalizePhrase(displaySubcategory(subcategory));
+	if (normalized === display) return true;
+	const aliases = SUBCATEGORY_ALIASES[subcategory];
+	if (aliases?.some((alias) => normalized === alias)) return true;
+	return false;
+}
+
+/** True when free-text is a material/detail refinement of the taxonomy (keep phrase). */
+function phraseRefinesSubcategory(subcategory: string, phrase: string): boolean {
+	const normalized = normalizePhrase(phrase);
+	const root = normalizePhrase(displaySubcategory(subcategory));
+	if (!normalized || !root) return false;
+	if (normalized === root) return false;
+	// "leather jacket", "baseball cap", "linen shirt"
+	if (normalized.includes(root)) return true;
+	// Multi-token hat refinements already handled upstream; jeans "indigo wash" without "jeans" → not refine
+	return false;
 }
 
 export type ClosetAppearanceInput = {
@@ -90,16 +204,73 @@ export function stripColorWordsFromLabel(label: string): string {
 		.trim();
 }
 
-function subcategoryFallback(subcategory: string, category: string): string {
-	if (subcategory) return subcategory.replace(/-/g, ' ');
-	if (category) return category;
-	return 'garment';
+function footwearTypePhrase(subcategory: string, stripped: string): string {
+	if (subcategory && FOOTWEAR_SUBTYPES.has(subcategory)) {
+		return subcategory;
+	}
+	const cleaned = stripFootwearStyleWords(stripped);
+	if (cleaned && cleaned.length >= 2 && !isNoisePhrase(cleaned)) {
+		return cleaned;
+	}
+	return 'shoe';
+}
+
+function accessoryTypePhrase(subcategory: string, stripped: string): string {
+	const lower = stripped.toLowerCase();
+	if (subcategory === 'hat') {
+		// Bare "cap" collapses to hat; only baseball-marked phrases become "baseball cap".
+		if (/\bbaseball(\s+cap)?\b/.test(lower) || /\bbaseball\s+hat\b/.test(lower)) {
+			return 'baseball cap';
+		}
+		if (/\bbeanie\b/.test(lower)) return stripped || 'hat';
+		if (isNoisePhrase(stripped) || isSubcategoryAlias('hat', stripped)) return 'hat';
+		if (phraseRefinesSubcategory('hat', stripped)) return stripped;
+		return 'hat';
+	}
+	if (subcategory === 'bag') {
+		if (isNoisePhrase(stripped) || isSubcategoryAlias('bag', stripped)) return 'bag';
+		if (phraseRefinesSubcategory('bag', stripped) || (stripped && stripped.length >= 2)) {
+			return stripped;
+		}
+		return 'bag';
+	}
+	if (isNoisePhrase(stripped)) return subcategoryFallback(subcategory, 'accessory');
+	return stripped;
+}
+
+/**
+ * Prefer taxonomy when free-text is empty, style-only, alias, or conflicts with a specific subcategory.
+ * Keep free-text when it clearly refines the subcategory (e.g. "leather jacket").
+ */
+function apparelTypePhrase(category: string, subcategory: string, stripped: string): string {
+	if (!subcategory || subcategory === 'other' || !SPECIFIC_SUBCATEGORIES.has(subcategory)) {
+		if (isNoisePhrase(stripped)) return subcategoryFallback(subcategory, category);
+		return stripped;
+	}
+
+	const display = displaySubcategory(subcategory);
+	if (isNoisePhrase(stripped) || isSubcategoryAlias(subcategory, stripped)) {
+		return display;
+	}
+
+	const withoutStyle = stripApparelStyleWords(stripped);
+	if (isNoisePhrase(withoutStyle) || isSubcategoryAlias(subcategory, withoutStyle)) {
+		return display;
+	}
+
+	if (phraseRefinesSubcategory(subcategory, withoutStyle) || phraseRefinesSubcategory(subcategory, stripped)) {
+		// Prefer the style-stripped refinement when style words were only noise.
+		return withoutStyle.length >= 2 ? withoutStyle : stripped;
+	}
+
+	// Free-text does not mention taxonomy root → prefer subcategory (boots-vs-sneakers class of bug).
+	return display;
 }
 
 /**
  * Type phrase for prompts / display composition.
- * Prefers subcategory when the stripped label is empty, junk, or only noise.
- * Footwear: prefer known subcategory over boots-biased free-text (same as former packshot stripper).
+ * Prefers subcategory when the stripped label is empty, junk, alias, or conflicts.
+ * Footwear / accessories / apparel share the same preference rules.
  */
 export function closetTypePhrase(options: {
 	label: string;
@@ -109,39 +280,20 @@ export function closetTypePhrase(options: {
 	const category = normalizeTaxonomy(options.category);
 	const subcategory = normalizeTaxonomy(options.subcategory);
 	const stripped = stripColorWordsFromLabel(options.label);
-	const lower = stripped.toLowerCase();
 
 	if (category === 'footwear') {
-		if (subcategory && FOOTWEAR_SUBTYPES.has(subcategory)) {
-			return subcategory;
-		}
-		const cleaned = stripFootwearStyleWords(stripped);
-		if (cleaned && cleaned.length >= 2 && !/^(a|an|the)$/i.test(cleaned)) {
-			return cleaned;
-		}
-		return 'shoe';
+		return footwearTypePhrase(subcategory, stripped);
 	}
-
 	if (category === 'accessory') {
-		if (subcategory === 'hat') {
-			if (/\b(baseball\s+)?cap\b/.test(lower) || /\bbaseball\b/.test(lower)) {
-				return 'baseball cap';
-			}
-			if (/\bbeanie\b|\bhat\b/.test(lower)) return stripped || 'hat';
-			return 'hat';
-		}
-		if (subcategory === 'bag') {
-			return stripped && !/^(a|an|the)$/i.test(stripped) ? stripped : 'bag';
-		}
+		return accessoryTypePhrase(subcategory, stripped);
+	}
+	if (category === 'top' || category === 'bottom' || category === 'outerwear' || category === 'full-body') {
+		return apparelTypePhrase(category, subcategory, stripped);
 	}
 
-	// Junk / over-specific scrap phrases → taxonomy fallback (createGate still owns ignore).
-	if (!stripped || JUNK_TYPE_PHRASE_RE.test(stripped) || /^(a|an|the)$/i.test(stripped)) {
-		return subcategoryFallback(subcategory, category);
-	}
-	if (stripped.length >= 2) {
-		return stripped;
-	}
+	// Unknown category: junk → taxonomy; else stripped free-text.
+	if (isNoisePhrase(stripped)) return subcategoryFallback(subcategory, category);
+	if (stripped.length >= 2) return stripped;
 	return subcategoryFallback(subcategory, category);
 }
 
@@ -210,7 +362,7 @@ export function appearanceColorHint(options: {
  *
  * Ordered stages:
  * 1. Junk / over-specific type cleanup (rename via taxonomy; createGate still drops ignore rows)
- * 2. Type normalize (subcategory maps, strip color + footwear style bias)
+ * 2. Type normalize (subcategory maps, strip color + style bias)
  * 3. Color reconcile (crop HSL when extract conflicts)
  * 4. Compose display `label`
  */
