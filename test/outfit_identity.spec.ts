@@ -826,6 +826,7 @@ describe('OutfitIdentityProcessor.resolveMatch', () => {
 			match_id: match.id,
 			closet_item_id: 'c1',
 			identity_reason: 'same',
+			packshot_ready: false,
 		});
 		expect(harness.closet.links).toEqual([
 			{ outfitId: 'outfit-1', closetItemId: 'c1', blurHash: null, boundingBox: BOX },
@@ -881,6 +882,7 @@ describe('OutfitIdentityProcessor.resolveMatch', () => {
 		});
 
 		expect(result.closet_item_id).toBeTruthy();
+		expect(result.packshot_ready).toBe(false);
 		expect(harness.packshotEnqueues).toEqual([
 			{
 				userId: 'u1',
@@ -892,6 +894,25 @@ describe('OutfitIdentityProcessor.resolveMatch', () => {
 				subcategory: 'shirt',
 			},
 		]);
+	});
+
+	it('reports packshot_ready true on same when flatlay already exists', async () => {
+		const harness = createHarness({ neighbors: [] });
+		const match = seedPendingMatch(harness.closet);
+		harness.closet.items[0].flatlay_image_key = 'cutouts/faces/c1/flatlay-existing.png';
+
+		const result = await harness.processor.resolveMatch({
+			userId: 'u1',
+			matchId: match.id,
+			decision: 'same',
+		});
+
+		expect(result).toMatchObject({
+			decision: 'same',
+			closet_item_id: 'c1',
+			packshot_ready: true,
+		});
+		expect(harness.packshotEnqueues).toEqual([]);
 	});
 
 	it('creates a new tile on user-confirmed new even if a neighbor still matches', async () => {

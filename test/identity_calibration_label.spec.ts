@@ -49,6 +49,7 @@ function result(partial?: Partial<ResolveClosetMatchResult>): ResolveClosetMatch
 		identity_status: 'created',
 		identity_reason: 'same',
 		identity_score: 0.62,
+		packshot_ready: false,
 		...partial,
 	};
 }

@@ -15,6 +15,17 @@ import {
 } from './helpers';
 import type { OutfitIdentityWriteDeps, ResolveClosetMatchParams, ResolveClosetMatchResult } from './types';
 
+async function packshotReadyForItem(
+	deps: OutfitIdentityWriteDeps,
+	userId: string,
+	closetItemId: string | null | undefined
+): Promise<boolean | null> {
+	const id = closetItemId?.trim();
+	if (!id) return null;
+	const face = await deps.closet.getClosetItemFace(userId, id);
+	return Boolean(face?.flatlay_image_key?.trim());
+}
+
 export async function resolveClosetMatch(
 	deps: OutfitIdentityWriteDeps,
 	params: ResolveClosetMatchParams
@@ -86,6 +97,7 @@ async function resolveNew(
 			identity_status: 'failed',
 			identity_reason: 'embed_failed',
 			identity_score: match.score,
+			packshot_ready: null,
 		};
 	}
 
@@ -144,6 +156,7 @@ async function resolveNew(
 			identity_status: 'failed',
 			identity_reason: 'd1_failed',
 			identity_score: match.score,
+			packshot_ready: false,
 		};
 	}
 
@@ -219,6 +232,7 @@ async function finishResolvedSame(
 		identity_status: 'created',
 		identity_reason: 'same',
 		identity_score: match.score,
+		packshot_ready: await packshotReadyForItem(deps, match.user_id, closetItemId),
 	};
 }
 
@@ -355,6 +369,7 @@ async function finishIncompleteResolvedNew(
 			identity_status: 'failed',
 			identity_reason: 'embed_failed',
 			identity_score: match.score,
+			packshot_ready: false,
 		};
 	}
 
@@ -404,6 +419,7 @@ async function finishIncompleteResolvedNew(
 				identity_status: 'failed',
 				identity_reason: 'd1_failed',
 				identity_score: match.score,
+				packshot_ready: false,
 			};
 		}
 	}
@@ -465,6 +481,7 @@ async function completeResolvedNew(
 		identity_status: 'created',
 		identity_reason: 'no_neighbor',
 		identity_score: match.score,
+		packshot_ready: await packshotReadyForItem(deps, match.user_id, closetItemId),
 	};
 }
 

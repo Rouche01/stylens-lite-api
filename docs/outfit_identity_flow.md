@@ -80,7 +80,19 @@ Identity / Vectorize **always** use real padded crops. Cutout and packshot are p
 | Flag off (prod default today) | List returns all browse items; Flutter may hide until `packshot_ready` / `face_source === 'flatlay'` using the same PostHog / remote flag as the API. |
 | `GET /closet/items/:id` | Same `packshot_ready` + face fields. In packshot-only mode, non-ready items return **404** (not in wardrobe). |
 | Ask / identity | Always use `crop_image_url` / padded crops — never wait on packshot. |
-| Preparing UX | Optional client “preparing” state for known item ids that are not yet `packshot_ready`; do not block extract or resolve. |
+| Preparing UX | See **Preparing tiles** below — client owns placeholders; API supplies ids + readiness. |
+
+#### Preparing tiles
+
+**Create ≠ browse-ready.** Identity can mint a `closet_item_id` before the packshot job finishes. Under packshot-only browse, list/detail **omit / 404** non-ready items, so the client cannot discover preparing tiles by polling the wardrobe alone.
+
+| Source | What the client gets | How to drive preparing UX |
+|--------|----------------------|---------------------------|
+| Silent create (queue) | Catalog realtime `closet_item_ids` (no face-complete notify) | Treat newly broadcast ids as preparing until they appear on `GET /closet/items` with `packshot_ready: true` (or poll list with packshot-only off / same remote flag). |
+| `POST .../matches/:id/resolve` (`same` or `new`) | Full resolve JSON including `closet_item_id` + **`packshot_ready`** | Fresh ask→new is almost always `packshot_ready: false` (enqueue is async). Show a skeleton keyed by `closet_item_id`; refresh list/detail until ready (or until flag-off list shows the crop face). |
+| Failed resolve | `identity_status: 'failed'`; `packshot_ready` is `null` (no id) or `false` (id claimed but not finished) | Do not show a preparing tile for failed commits. |
+
+Enqueue already runs on create and ask→new / ask→same (flag-gated). No extra broadcast field is required if the app keeps the resolve/catalog ids locally and polls list for `packshot_ready`. Do **not** block extract or resolve on packshot.
 
 #### Detail: hero vs worn-in
 
@@ -94,6 +106,19 @@ Detail uses the **same face preference as list** — no separate packshot field.
 | **Wear history rows** | `wear_history[].original_image_url` + `wear_history[].isolated_image_url` + box | Each row stays **crop isolates** of that wear — not packshot. Do not swap history thumbs to flatlay. |
 
 Do **not** bind the detail hero to `original_image_url` + box when a face is ready — that is the old shoppable layout. Hero = `isolated_image_url` (packshot when ready).
+
+#### Masonry / tile aspect
+
+The API **does not lay out** the closet grid (no column engine). It only returns sizing hints.
+
+| Field / fact | Meaning |
+|--------------|---------|
+| `tile_aspect_ratio` | From **wear bbox** × photo size (`closetTileAspectRatio`) — correct for **padded crop** tiles. |
+| Packshot / flatlay assets | Forced **1:1** (Nano Banana `aspect_ratio: '1:1'`; footwear studio letterbox to square). |
+| `face_source === 'flatlay'` (or packshot-only browse) | Client tile **frames should use aspect `1.0`**. Do **not** feed crop `tile_aspect_ratio` into packshot frames — that stretches or letterboxes wrong. |
+| Crop / cutout faces | Client may use `tile_aspect_ratio` as today. |
+
+**Prefer client branch on `face_source` (and packshot-only mode)** over the API rewriting `tile_aspect_ratio` to `1` on flatlay rows — keeps crop-mode layouts truthful if the flag is off.
 
 No Flutter implementation lives in this repo — API fields + this doc are the contract.
 

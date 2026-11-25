@@ -97,6 +97,11 @@ export type ResolveClosetMatchResult = {
 	identity_status: 'created' | 'ask' | 'failed';
 	identity_reason: IdentityCreateReason | 'ask' | 'same' | 'outfit_prior';
 	identity_score: number | null;
+	/**
+	 * Whether `flatlay_image_key` is already set. Fresh ask→new is almost always false
+	 * (packshot is async) — clients can show a preparing tile for `closet_item_id`.
+	 */
+	packshot_ready: boolean | null;
 };
 
 export type ProcessOutfitImageParams = {
