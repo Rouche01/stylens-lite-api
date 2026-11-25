@@ -16,6 +16,38 @@ Closet indexing: `committed` → `indexing` → `indexed` | `index_degraded`
 Match lifecycle: `pending` → claimed (CAS reserved) → done (`same` / `new`)  
 Face source (read preference): `flatlay` > `cutout` > `crop`
 
+## Appearance / label hygiene (contract)
+
+Extract `label` + `color` are a **proposal**, not the closet title. At create / ask→new the API runs one hygiene pipeline (`reconcileClosetAppearance` in `src/utils/closet_appearance.ts`) and persists the result. Packshot prompts must tell the **same** type/color story as D1 — no second ad-hoc stripper that drifts from the tile.
+
+### Canonical fields
+
+| Concept | Stored? | Meaning |
+|---------|---------|---------|
+| `subcategory` | D1 `closet_items.subcategory` | Taxonomy slug (`hat`, `sneakers`, `jeans`, …). Unchanged by hygiene. |
+| Type phrase (`typeLabel`) | Not a column (yet) | Hygiened “what it is” — color words stripped; subcategory fallback when free-text is empty/noise. Built by `closetTypePhrase` / `packshotTypeLabel` (footwear prefers subcategory). |
+| `color` | D1 `closet_items.color` | Hygiened primary color word. Prefer crop HSL when extract conflicts (e.g. olive pixels vs “black”). |
+| `label` | D1 `closet_items.label` | **Display string** for list/detail/rename. Usually `"{color} {typePhrase}"`. Prefer keeping this column as display (no separate `display_label` for now). |
+
+`ClosetAppearance` also returns `reconciled: boolean` (logged as `closet_appearance_reconciled`) when color and/or label were corrected vs extract.
+
+### Who consumes what
+
+| Consumer | Fields | Rules |
+|----------|--------|-------|
+| **Flutter list / detail** | `label`, `color` (+ `category` / `subcategory`) | Show D1 `label` as the tile/title name. Optional color chip may use `color`. Do **not** re-parse raw extract or invent a second display name. |
+| **Flutter ask sheet** | Pending match still carries extract snapshot today | Prefer hygiened provisional (extract + crop probe) when available; until wired, treat ask copy as doc debt — see label-hygiene plan `ask-pending-copy`. |
+| **Packshot / preview** | Type via `packshotTypeLabel` → `closetTypePhrase` (footwear subtype map); color via D1/`packshotColorHint` | Type-only into Nano Banana “photo of only this …”. Accessories omit color hints (pixels win). Job enqueue prefers D1 summary after create. |
+| **Identity / Vectorize** | Crop embeds + boxes | Hygiene is **display only** — does not change embeddings, match keys, or cosine. |
+
+### Hard rules
+
+1. **One hygiene entrypoint** — create, ask→new, and packshot type/color helpers share `closet_appearance` (packshot is a thin wrapper, not a parallel cleaner).
+2. **Ignore stays ignore** — `closetCreateIgnoreReason` still drops junk; hygiene renames kept items, never rescues ignored boxes into tiles.
+3. **User rename** already edits `label` only; hygiene must not fight an explicit user rename on later wear links (`ask→same` uses candidate D1 appearance).
+
+Plan: [`.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md`](../.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md).
+
 ## Happy path (queue)
 
 ```mermaid

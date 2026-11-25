@@ -1,9 +1,16 @@
 /**
  * Closet display appearance: type + pixel-grounded color.
  *
+ * Canonical contract (Flutter + packshot): docs/outfit_identity_flow.md
+ * “Appearance / label hygiene”. Fields:
+ * - typeLabel — hygiened type phrase (not stored separately)
+ * - color — hygiened primary color word → D1 `closet_items.color`
+ * - label — display string (usually "{color} {typeLabel}") → D1 `closet_items.label`
+ *
  * Extract LLM labels often bake a wrong color into `label` ("black baseball cap"
  * for an olive cap). Identity already measures crop HSL — use that when extract
- * color conflicts, and keep display labels type-first.
+ * color conflicts. Packshot must call this pipeline (via thin wrappers), not invent
+ * a second stripper.
  */
 
 /** Same shape as identity crop HSL (avoid utils → services import). */
@@ -38,10 +45,13 @@ export type ClosetAppearanceInput = {
 };
 
 export type ClosetAppearance = {
+	/** Display string for UI — usually "{color} {typeLabel}". Persisted as `closet_items.label`. */
 	label: string;
+	/** Hygiened primary color word. Persisted as `closet_items.color`. */
 	color: string;
 	/** True when color and/or label were corrected from crop pixels. */
 	reconciled: boolean;
+	/** Hygiened type phrase (not a D1 column yet). Packshot type prompts use this story. */
 	typeLabel: string;
 };
 
