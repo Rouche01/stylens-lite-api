@@ -82,6 +82,19 @@ Identity / Vectorize **always** use real padded crops. Cutout and packshot are p
 | Ask / identity | Always use `crop_image_url` / padded crops — never wait on packshot. |
 | Preparing UX | Optional client “preparing” state for known item ids that are not yet `packshot_ready`; do not block extract or resolve. |
 
+#### Detail: hero vs worn-in
+
+Detail uses the **same face preference as list** — no separate packshot field.
+
+| Client surface | API fields | Notes |
+|----------------|------------|--------|
+| **Hero / catalog face** | `isolated_image_url` + `face_source` + `packshot_ready` | Prefer stored face: `flatlay` > `cutout` > padded crop isolate. When `face_source === 'flatlay'`, hero should show the packshot (same asset as the grid tile). |
+| **Worn-in / shoppable context** | `original_image_url` + `bounding_box` | Full outfit photo with the item box — secondary UI (how it was worn), not the wardrobe twin. |
+| **Debug / identity crop** | `crop_image_url` | Always the padded photo crop isolate of the latest wear (even when hero is flatlay). |
+| **Wear history rows** | `wear_history[].original_image_url` + `wear_history[].isolated_image_url` + box | Each row stays **crop isolates** of that wear — not packshot. Do not swap history thumbs to flatlay. |
+
+Do **not** bind the detail hero to `original_image_url` + box when a face is ready — that is the old shoppable layout. Hero = `isolated_image_url` (packshot when ready).
+
 No Flutter implementation lives in this repo — API fields + this doc are the contract.
 
 ## Sync vs queue boundaries

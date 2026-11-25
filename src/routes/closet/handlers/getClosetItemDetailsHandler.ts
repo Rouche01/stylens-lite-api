@@ -39,6 +39,8 @@ const getClosetItemDetailsHandler: RequestHandler<ProvisionedAuthRequest> = asyn
 
 		const originalImageUrl = await signClosetOriginalUrl(details.image_key, details.original_image_url);
 
+		// Hero face: same preference as list (flatlay > cutout > crop). Worn-in context stays
+		// original_image_url + bounding_box; wear_history isolates stay padded crops (not packshot).
 		const faceSource = resolveClosetFaceSource(details);
 		const faceKey = closetFaceImageKey(details);
 		const faceUrl = faceKey ? await signDownloadUrlForKey(faceKey) : null;
@@ -64,6 +66,7 @@ const getClosetItemDetailsHandler: RequestHandler<ProvisionedAuthRequest> = asyn
 				return {
 					...event,
 					original_image_url: eventOriginalUrl || event.original_image_url,
+					// Per-wear crop isolate — never substitute flatlay/packshot here.
 					isolated_image_url: getIsolatedItemUrl({
 						domain,
 						imageUrl: eventOriginalUrl || event.original_image_url,
