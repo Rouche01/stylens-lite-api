@@ -147,4 +147,51 @@ describe('closet appearance', () => {
 		expect(appearanceColorHint({ color: 'black', category: 'accessory' })).toBeNull();
 		expect(appearanceColorHint({ color: 'navy', category: 'outerwear' })).toBe('navy');
 	});
+
+	describe('hygienize outcomes (junk gate)', () => {
+		it.each([
+			{
+				name: 'ignores gray band peek — does not rescue into a tile name',
+				input: {
+					label: 'gray band',
+					color: 'gray',
+					category: 'top',
+					subcategory: 'sweatshirt',
+				},
+				want: { outcome: 'ignore' as const, typeLabel: 'sweatshirt' },
+			},
+			{
+				name: 'ignores fabric strip peek',
+				input: {
+					label: 'fabric strip',
+					color: 'navy',
+					category: 'bottom',
+					subcategory: 'jeans',
+				},
+				want: { outcome: 'ignore' as const, typeLabel: 'jeans' },
+			},
+			{
+				name: 'renames kept skinny jeans to jeans taxonomy',
+				input: {
+					label: 'skinny jeans',
+					color: 'blue',
+					category: 'bottom',
+					subcategory: 'jeans',
+				},
+				want: { outcome: 'rename' as const, typeLabel: 'jeans', label: 'blue jeans' },
+			},
+			{
+				name: 'keeps matching extract display',
+				input: {
+					label: 'navy hoodie',
+					color: 'navy',
+					category: 'top',
+					subcategory: 'hoodie',
+				},
+				want: { outcome: 'keep' as const, typeLabel: 'hoodie', label: 'navy hoodie' },
+			},
+		])('$name', ({ input, want }) => {
+			expect(hygienizeClosetAppearance(input)).toMatchObject(want);
+		});
+	});
 });

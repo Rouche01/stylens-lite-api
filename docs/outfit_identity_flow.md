@@ -43,8 +43,16 @@ Extract `label` + `color` are a **proposal**, not the closet title. At create / 
 ### Hard rules
 
 1. **One hygiene entrypoint** — create, ask→new, and packshot type/color helpers share `closet_appearance` (packshot is a thin wrapper, not a parallel cleaner).
-2. **Ignore stays ignore** — `closetCreateIgnoreReason` still drops junk; hygiene renames kept items, never rescues ignored boxes into tiles.
+2. **Ignore stays ignore** — extract sanitize + `closetCreateIgnoreReason` drop junk (tiny boxes, low confidence, hem-peek labels via `isJunkPeekExtractLabel`). Hygiene `outcome: 'ignore'` matches that family and **never** rescues those rows into D1 by renaming. `outcome: 'rename'` is only for **kept** items (taxonomy / color cleanup).
 3. **User rename** already edits `label` only; hygiene must not fight an explicit user rename on later wear links (`ask→same` uses candidate D1 appearance).
+
+### Junk gate vs hygiene
+
+| Layer | What it does |
+|-------|----------------|
+| Extract sanitize | Drops junk peek labels / implausible boxes before identity. |
+| `closetCreateIgnoreReason` | Defense in depth: junk peek label, unusable box, soft low-confidence → `ignored_*` (no tile, no ask). |
+| `hygienizeClosetAppearance` | `ignore` for junk peek labels; `rename` when a kept item’s type/color/label is cleaned (e.g. bare scrap type → subcategory, olive-as-black color). |
 
 Plan: [`.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md`](../.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md).
 

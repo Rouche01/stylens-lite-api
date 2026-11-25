@@ -70,6 +70,18 @@ async function commitCreatedItem(
 		subcategory: params.item.subcategory,
 		cropColor: opts.prepared?.crop_color ?? null,
 	});
+	// Hygiene ignore ≡ createGate junk — never persist a rescued display name as a tile.
+	if (appearance.outcome === 'ignore') {
+		deps.log.warn('closet_item_ignored', {
+			outfit_id: params.outfitId,
+			reason: 'ignored_unusable_box',
+			label: params.item.label,
+			category: params.item.category,
+			subcategory: params.item.subcategory,
+			appearance_outcome: appearance.outcome,
+		});
+		return failedItem(params.item, 'ignored_unusable_box', decision.identityScore);
+	}
 
 	try {
 		const closetItem = await deps.closet.createClosetItem({

@@ -101,6 +101,33 @@ async function resolveNew(
 		};
 	}
 
+	const appearance = reconcileClosetAppearance({
+		label: item.label,
+		color: item.color,
+		category: item.category,
+		subcategory: item.subcategory,
+		cropColor: prepared.crop_color,
+	});
+	// Junk peek labels must not become tiles (same as createGate / extract sanitize).
+	if (appearance.outcome === 'ignore') {
+		deps.log.warn('closet_item_ignored', {
+			match_id: match.id,
+			reason: 'ignored_unusable_box',
+			label: item.label,
+			appearance_outcome: appearance.outcome,
+		});
+		return {
+			decision: 'new',
+			match_id: match.id,
+			closet_item_id: null,
+			candidate_closet_item_id: match.candidate_closet_item_id,
+			identity_status: 'failed',
+			identity_reason: 'ignored_unusable_box',
+			identity_score: match.score,
+			packshot_ready: null,
+		};
+	}
+
 	const closetItemId = crypto.randomUUID();
 	const claimed = await deps.closet.claimMatch(match.user_id, match.id, {
 		status: 'new',
@@ -111,14 +138,6 @@ async function resolveNew(
 		if (!latest) throw new ClosetMatchNotFoundError(match.id);
 		return resumeResolvedMatch(deps, latest, 'new', signal);
 	}
-
-	const appearance = reconcileClosetAppearance({
-		label: item.label,
-		color: item.color,
-		category: item.category,
-		subcategory: item.subcategory,
-		cropColor: prepared.crop_color,
-	});
 
 	try {
 		await deps.closet.createClosetItem({
@@ -140,6 +159,7 @@ async function resolveNew(
 				extract_color: item.color,
 				label: appearance.label,
 				color: appearance.color,
+				appearance_outcome: appearance.outcome,
 			});
 		}
 	} catch (err) {
@@ -380,6 +400,25 @@ async function finishIncompleteResolvedNew(
 		subcategory: item.subcategory,
 		cropColor: prepared.crop_color,
 	});
+	if (appearance.outcome === 'ignore') {
+		deps.log.warn('closet_item_ignored', {
+			match_id: match.id,
+			closet_item_id: closetItemId,
+			reason: 'ignored_unusable_box',
+			label: item.label,
+			appearance_outcome: appearance.outcome,
+		});
+		return {
+			decision: 'new',
+			match_id: match.id,
+			closet_item_id: closetItemId,
+			candidate_closet_item_id: match.candidate_closet_item_id,
+			identity_status: 'failed',
+			identity_reason: 'ignored_unusable_box',
+			identity_score: match.score,
+			packshot_ready: false,
+		};
+	}
 
 	try {
 		await deps.closet.createClosetItem({
@@ -401,6 +440,7 @@ async function finishIncompleteResolvedNew(
 				extract_color: item.color,
 				label: appearance.label,
 				color: appearance.color,
+				appearance_outcome: appearance.outcome,
 			});
 		}
 	} catch (err) {

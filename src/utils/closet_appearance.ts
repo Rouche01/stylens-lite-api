@@ -8,9 +8,14 @@
  * - label — display string (usually "{color} {typeLabel}") → D1 `closet_items.label`
  *
  * Single hygiene entrypoint: `hygienizeClosetAppearance` (alias `reconcileClosetAppearance`).
- * Stages: junk/over-specific rename → type normalize → color reconcile → compose label.
+ * Stages: junk peek ignore → junk/over-specific rename → type normalize → color reconcile → compose label.
  * Packshot helpers must wrap this module — no second stripper.
+ *
+ * Ignore vs createGate: `outcome: 'ignore'` (junk peek labels) must not become tiles.
+ * `closetCreateIgnoreReason` drops those rows; hygiene never rescues them by renaming into D1.
  */
+
+import { isJunkPeekExtractLabel } from './extract_box_hygiene';
 
 /** Same shape as identity crop HSL (avoid utils → services import). */
 export type AppearanceColorSignature = {
@@ -18,6 +23,9 @@ export type AppearanceColorSignature = {
 	s: number;
 	l: number;
 };
+
+/** Hygiene outcome aligned with createGate — ignore never rescues a dropped extract. */
+export type ClosetAppearanceOutcome = 'keep' | 'rename' | 'ignore';
 
 const COLOR_WORD_RE =
 	/\b(white|off[\s-]?white|cream|ivory|beige|tan|khaki|sand|silver|light[\s-]?gray|light[\s-]?grey|light[\s-]?blue|pale|champagne|ecru|black|navy|dark|charcoal|espresso|brown|burgundy|oxblood|maroon|forest|olive|ink|midnight|gray|grey|blue|green|red|pink|purple|yellow|orange|gold|camel|cognac|rust|sage|mint|teal|indigo|denim)\b/gi;
@@ -193,6 +201,12 @@ export type ClosetAppearance = {
 	reconciled: boolean;
 	/** Hygiened type phrase (not a D1 column yet). Packshot type prompts use this story. */
 	typeLabel: string;
+	/**
+	 * - `ignore` — junk peek label (band/strip/hem); createGate must drop; do not persist a tile
+	 * - `rename` — kept item but display type/color/label changed from extract
+	 * - `keep` — display matches extract closely enough
+	 */
+	outcome: ClosetAppearanceOutcome;
 };
 
 /** Strip color words from a free-text extract label → type phrase. */
@@ -357,28 +371,63 @@ export function appearanceColorHint(options: {
 	return color;
 }
 
+function composeAppearance(params: {
+	typeLabel: string;
+	color: string;
+	label: string;
+	reconciled: boolean;
+	outcome: ClosetAppearanceOutcome;
+}): ClosetAppearance {
+	return {
+		typeLabel: params.typeLabel,
+		color: params.color,
+		label: params.label,
+		reconciled: params.reconciled,
+		outcome: params.outcome,
+	};
+}
+
 /**
  * Single hygiene entrypoint for create / ask→new / packshot / preview / backfill.
  *
  * Ordered stages:
- * 1. Junk / over-specific type cleanup (rename via taxonomy; createGate still drops ignore rows)
- * 2. Type normalize (subcategory maps, strip color + style bias)
- * 3. Color reconcile (crop HSL when extract conflicts)
- * 4. Compose display `label`
+ * 1. Junk peek labels → `outcome: 'ignore'` (same family as createGate / extract sanitize)
+ * 2. Junk / over-specific type cleanup (rename via taxonomy when gate keeps the row)
+ * 3. Type normalize (subcategory maps, strip color + style bias)
+ * 4. Color reconcile (crop HSL when extract conflicts)
+ * 5. Compose display `label`
  */
 export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetAppearance {
-	const typeLabel = closetTypePhrase(input);
+	const category = normalizeTaxonomy(input.category);
+	const subcategory = normalizeTaxonomy(input.subcategory);
 	const extractColor = (input.color || '').trim();
 	const crop = input.cropColor;
 
+	// Defense in depth with extract sanitize + createGate — never "rescue" into a display tile.
+	if (isJunkPeekExtractLabel(input.label)) {
+		const typeLabel = subcategoryFallback(subcategory, category);
+		const color = extractColor || (crop ? hslToPrimaryColorWord(crop) : '');
+		const label = color ? `${color} ${typeLabel}`.trim() : typeLabel;
+		return composeAppearance({
+			typeLabel,
+			color,
+			label,
+			reconciled: true,
+			outcome: 'ignore',
+		});
+	}
+
+	const typeLabel = closetTypePhrase(input);
+
 	if (crop && extractColorConflictsWithCrop(extractColor, crop)) {
 		const color = hslToPrimaryColorWord(crop);
-		return {
-			color,
+		return composeAppearance({
 			typeLabel,
+			color,
 			label: `${color} ${typeLabel}`.trim(),
 			reconciled: true,
-		};
+			outcome: 'rename',
+		});
 	}
 
 	const color = extractColor || (crop ? hslToPrimaryColorWord(crop) : '');
@@ -387,7 +436,13 @@ export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetA
 		label.toLowerCase() !== (input.label || '').trim().toLowerCase() ||
 		color.toLowerCase() !== extractColor.toLowerCase();
 
-	return { label, color, typeLabel, reconciled };
+	return composeAppearance({
+		typeLabel,
+		color,
+		label,
+		reconciled,
+		outcome: reconciled ? 'rename' : 'keep',
+	});
 }
 
 /** Alias used by create / ask→new — same as `hygienizeClosetAppearance`. */

@@ -53,4 +53,19 @@ describe('closetCreateIgnoreReason', () => {
 	it('allows a usable high-confidence crop', () => {
 		expect(closetCreateIgnoreReason(item(), { extractItemCount: 2 })).toBeNull();
 	});
+
+	it('ignores hem-peek / band junk labels even with a usable box', () => {
+		expect(
+			closetCreateIgnoreReason(
+				item({
+					label: 'gray band',
+					bounding_box: { x: 10, y: 10, width: 30, height: 40 },
+				}),
+				{ extractItemCount: 2 }
+			)
+		).toBe('ignored_unusable_box');
+		expect(
+			closetCreateIgnoreReason(item({ label: 'fabric strip' }), { extractItemCount: 1 })
+		).toBe('ignored_unusable_box');
+	});
 });
