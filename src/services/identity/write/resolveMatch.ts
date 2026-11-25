@@ -1,5 +1,6 @@
 import type { ClosetItemMatchWithOutfit } from '../../../db/closet';
 import type { ExtractionConfidence } from '../../../types';
+import { reconcileClosetAppearance } from '../../../utils/closet_appearance';
 import { closetMatchProbeFromPrepared, preparedFromProbeEmbed } from '../encode/probeEmbed';
 import type { PreparedClosetCrop } from '../encode/cropEncoder';
 import { closetWearVectorId } from '../encode/vectorize.store';
@@ -99,18 +100,36 @@ async function resolveNew(
 		return resumeResolvedMatch(deps, latest, 'new', signal);
 	}
 
+	const appearance = reconcileClosetAppearance({
+		label: item.label,
+		color: item.color,
+		category: item.category,
+		subcategory: item.subcategory,
+		cropColor: prepared.crop_color,
+	});
+
 	try {
 		await deps.closet.createClosetItem({
 			id: closetItemId,
 			userId: match.user_id,
-			label: item.label,
+			label: appearance.label,
 			category: item.category,
 			subcategory: item.subcategory,
-			color: item.color,
+			color: appearance.color,
 			pattern: item.pattern,
 			styleTags: item.style_tags || [],
 			probeEmbed: closetMatchProbeFromPrepared(prepared),
 		});
+		if (appearance.reconciled) {
+			deps.log.info('closet_appearance_reconciled', {
+				match_id: match.id,
+				closet_item_id: closetItemId,
+				extract_label: item.label,
+				extract_color: item.color,
+				label: appearance.label,
+				color: appearance.color,
+			});
+		}
 	} catch (err) {
 		deps.log.warn(
 			'outfit_identity_resolve_d1_failed',
@@ -224,15 +243,17 @@ async function enqueuePackshotForDisplayFace(
 			});
 			return;
 		}
+		// Prefer D1 appearance (pixel-reconciled at create) over raw extract snapshot.
+		const summary = await deps.closet.getClosetItemSummary(closetItemId);
 		await deps.garmentFacePackshot.enqueue({
 			userId: match.user_id,
 			closetItemId,
 			imageKey: match.outfit_image_key,
 			sourceImageKey: match.outfit_image_key,
-			label: match.extract_snapshot.label,
-			color: match.extract_snapshot.color,
-			category: match.extract_snapshot.category,
-			subcategory: match.extract_snapshot.subcategory,
+			label: summary?.label || match.extract_snapshot.label,
+			color: summary?.color || match.extract_snapshot.color,
+			category: summary?.category || match.extract_snapshot.category,
+			subcategory: summary?.subcategory || match.extract_snapshot.subcategory,
 			boundingBox: match.bounding_box,
 		});
 	} catch (err) {
@@ -337,18 +358,36 @@ async function finishIncompleteResolvedNew(
 		};
 	}
 
+	const appearance = reconcileClosetAppearance({
+		label: item.label,
+		color: item.color,
+		category: item.category,
+		subcategory: item.subcategory,
+		cropColor: prepared.crop_color,
+	});
+
 	try {
 		await deps.closet.createClosetItem({
 			id: closetItemId,
 			userId: match.user_id,
-			label: item.label,
+			label: appearance.label,
 			category: item.category,
 			subcategory: item.subcategory,
-			color: item.color,
+			color: appearance.color,
 			pattern: item.pattern,
 			styleTags: item.style_tags || [],
 			probeEmbed: closetMatchProbeFromPrepared(prepared),
 		});
+		if (appearance.reconciled) {
+			deps.log.info('closet_appearance_reconciled', {
+				match_id: match.id,
+				closet_item_id: closetItemId,
+				extract_label: item.label,
+				extract_color: item.color,
+				label: appearance.label,
+				color: appearance.color,
+			});
+		}
 	} catch (err) {
 		const created = await deps.closet.getClosetItemSummary(closetItemId);
 		if (!created) {

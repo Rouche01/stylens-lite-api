@@ -9,7 +9,7 @@ export {
 	type GarmentFaceJob,
 	type GarmentFaceJobType,
 } from './garmentFace.svc';
-export { packshotTypeLabel } from './packshotLabel';
+export { packshotColorHint, packshotTypeLabel } from './packshotLabel';
 export { buildFootwearStudioCard, FOOTWEAR_STUDIO_BG, FOOTWEAR_STUDIO_SIDE } from './studioFaceCard';
 export {
 	PACKSHOT_BG_FOR_DARK_GARMENT,

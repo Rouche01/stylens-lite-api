@@ -1,4 +1,5 @@
 import type { ClothingItem } from '../../../types';
+import { reconcileClosetAppearance } from '../../../utils/closet_appearance';
 import { closetMatchProbeFromPrepared } from '../encode/probeEmbed';
 import type { PreparedClosetCrop } from '../encode/cropEncoder';
 import type { IdentityDecision } from '../decide/policy';
@@ -62,15 +63,22 @@ async function commitCreatedItem(
 	}
 ): Promise<ProcessedOutfitItem> {
 	const closetItemId = crypto.randomUUID();
+	const appearance = reconcileClosetAppearance({
+		label: params.item.label,
+		color: params.item.color,
+		category: params.item.category,
+		subcategory: params.item.subcategory,
+		cropColor: opts.prepared?.crop_color ?? null,
+	});
 
 	try {
 		const closetItem = await deps.closet.createClosetItem({
 			id: closetItemId,
 			userId: params.userId,
-			label: params.item.label,
+			label: appearance.label,
 			category: params.item.category,
 			subcategory: params.item.subcategory,
-			color: params.item.color,
+			color: appearance.color,
 			pattern: params.item.pattern,
 			styleTags: params.item.style_tags || [],
 			probeEmbed: opts.probeEmbed,
@@ -99,11 +107,15 @@ async function commitCreatedItem(
 			identity_color_distance: decision.colorDistance ?? null,
 			candidate_closet_item_id: decision.neighborClosetItemId ?? null,
 			indexed: Boolean(opts.prepared),
-			label: params.item.label,
+			label: appearance.label,
+			extract_label: params.item.label,
+			appearance_reconciled: appearance.reconciled,
 		});
 		return withIdentityProbe(
 			{
 				...params.item,
+				label: appearance.label,
+				color: appearance.color,
 				closet_item_id: closetItem.id,
 				is_new_closet_item: true,
 				identity_status: 'created',

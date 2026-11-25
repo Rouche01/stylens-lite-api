@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packshotTypeLabel } from '../src/services/closet_face';
+import { packshotColorHint, packshotTypeLabel } from '../src/services/closet_face';
 
 describe('packshotTypeLabel', () => {
 	it('prefers footwear subcategory over a boots-biased free-text label', () => {
@@ -45,13 +45,33 @@ describe('packshotTypeLabel', () => {
 		).toBe('white leather sneakers');
 	});
 
-	it('leaves non-footwear labels unchanged', () => {
+	it('strips color from accessory labels so olive caps are not prompted as black', () => {
 		expect(
 			packshotTypeLabel({
 				label: 'black baseball cap',
 				category: 'accessory',
 				subcategory: 'hat',
 			})
-		).toBe('black baseball cap');
+		).toBe('baseball cap');
+	});
+
+	it('strips color from apparel type labels', () => {
+		expect(
+			packshotTypeLabel({
+				label: 'black leather jacket',
+				category: 'outerwear',
+				subcategory: 'jacket',
+			})
+		).toBe('leather jacket');
+	});
+});
+
+describe('packshotColorHint', () => {
+	it('omits accessory color hints (reference pixels win)', () => {
+		expect(packshotColorHint({ color: 'black', category: 'accessory' })).toBeNull();
+	});
+
+	it('keeps apparel color hints', () => {
+		expect(packshotColorHint({ color: 'navy', category: 'outerwear' })).toBe('navy');
 	});
 });

@@ -261,6 +261,44 @@ export async function evaluateFaceCutoutPng(
 	return evaluateFaceRgba(rgba, width, height, maskScore);
 }
 
+function isPngMagic(bytes: Uint8Array): boolean {
+	return bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+}
+
+/**
+ * Opaque mean luma (0–255) for packshot studio BG selection.
+ * Prefers cutout alpha matte; JPEG/padded crops downsample via CF Images when provided.
+ * Returns null when bytes cannot be measured (caller falls back to color label).
+ */
+export async function opaqueMeanLumaForPackshotBg(params: {
+	bytes: ArrayBuffer | Uint8Array;
+	contentType?: string | null;
+	images?: ImagesBinding;
+}): Promise<number | null> {
+	const raw = params.bytes instanceof Uint8Array ? params.bytes : new Uint8Array(params.bytes);
+	const type = (params.contentType || '').toLowerCase();
+	const asPng = type.includes('png') || (!type && isPngMagic(raw));
+
+	try {
+		if (asPng) {
+			const metrics = await evaluateFaceCutoutPng(raw, null);
+			return metrics.opaqueFrac > 0 ? metrics.meanLuma : null;
+		}
+		if (!params.images) return null;
+		const pngResponse = (
+			await params.images
+				.input(new Blob([raw]).stream())
+				.transform({ width: 64, height: 64, fit: 'cover' })
+				.output({ format: 'image/png' })
+		).response();
+		if (!pngResponse.ok) return null;
+		const metrics = await evaluateFaceCutoutPng(new Uint8Array(await pngResponse.arrayBuffer()), null);
+		return metrics.opaqueFrac > 0 ? metrics.meanLuma : null;
+	} catch {
+		return null;
+	}
+}
+
 /** Rough ranking when both SAM2 and SAM3 fail the hard gate — prefer more visible fabric. */
 export function faceQualityRank(metrics: FaceQualityMetrics): number {
 	return metrics.meanLuma * metrics.opaqueFrac * Math.max(metrics.fillDensity, 0.01);

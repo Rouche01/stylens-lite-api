@@ -2,7 +2,11 @@
  * Type label fed into generative packshot prompts.
  * Footwear: prefer extract subcategory so a Samba crop labeled "black boots" does not
  * steer Nano Banana into inventing boots.
+ * Accessories / apparel: strip color words so "black baseball cap" on olive pixels
+ * does not repaint the packshot black.
  */
+
+import { closetTypePhrase } from '../../utils/closet_appearance';
 
 function normalize(value?: string | null): string {
 	return (value || '').trim().toLowerCase();
@@ -30,6 +34,7 @@ function stripFootwearStyleWords(label: string): string {
 
 /**
  * Piece name for packshot prompts (and logging). Not a display rename of the closet item.
+ * Type-only — never pass extract color words into Nano Banana's "photo of only this …".
  */
 export function packshotTypeLabel(options: {
 	label: string;
@@ -40,17 +45,37 @@ export function packshotTypeLabel(options: {
 	const category = normalize(options.category);
 	const subcategory = normalize(options.subcategory);
 
-	if (category !== 'footwear') {
-		return label;
+	if (category === 'footwear') {
+		if (subcategory && FOOTWEAR_SUBTYPES.has(subcategory)) {
+			return subcategory;
+		}
+		const cleaned = stripFootwearStyleWords(label);
+		if (cleaned && cleaned.toLowerCase() !== 'black' && cleaned.toLowerCase() !== 'white') {
+			return cleaned;
+		}
+		return 'shoe';
 	}
 
-	if (subcategory && FOOTWEAR_SUBTYPES.has(subcategory)) {
-		return subcategory;
-	}
+	return closetTypePhrase({
+		label,
+		category: options.category,
+		subcategory: options.subcategory,
+	});
+}
 
-	const cleaned = stripFootwearStyleWords(label);
-	if (cleaned && cleaned.toLowerCase() !== 'black' && cleaned.toLowerCase() !== 'white') {
-		return cleaned;
-	}
-	return 'shoe';
+/**
+ * Whether extract color should be passed as a Nano Banana hint.
+ * Skip when the type label path already dropped color (always prefer pixels for accessories)
+ * or when color is empty.
+ */
+export function packshotColorHint(options: {
+	color?: string | null;
+	category?: string | null;
+}): string | null {
+	const color = options.color?.trim() || '';
+	if (!color) return null;
+	const category = normalize(options.category);
+	// Accessories: color hints are the main olive→black failure mode; reference pixels win.
+	if (category === 'accessory') return null;
+	return color;
 }

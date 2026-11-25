@@ -72,7 +72,7 @@ function isLikelyBackground(hsl: CropColorSignature): boolean {
 	return hsl.l > 0.62 || (hsl.s < 0.08 && hsl.l > 0.32);
 }
 
-function isNearBlack(hsl: CropColorSignature): boolean {
+export function isNearBlack(hsl: CropColorSignature): boolean {
 	return hsl.l < 0.22 && hsl.s < 0.18;
 }
 

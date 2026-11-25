@@ -4,6 +4,7 @@ import {
 	evaluateFaceCutoutPng,
 	falBirefnetMatte,
 	falNanoBananaFlatlay,
+	opaqueMeanLumaForPackshotBg,
 	passesFaceQuality,
 	passesFootwearStudioCutout,
 	usesGenerativePackshot,
@@ -12,7 +13,7 @@ import { faceSourceFromKeys } from '../../utils/closet_face';
 import { Logger } from '../../utils/logger.utils';
 import { signDownloadUrlForKey } from '../../utils/assets.utils';
 import { resolvePackshotStudioBackground } from '../../utils/packshot_background';
-import { packshotTypeLabel } from './packshotLabel';
+import { packshotColorHint, packshotTypeLabel } from './packshotLabel';
 import { buildFootwearStudioCard } from './studioFaceCard';
 
 export type GarmentFaceJobType = 'cutout' | 'packshot';
@@ -186,9 +187,16 @@ export class GarmentFaceService {
 		const cutoutKey = existing?.cutout_image_key?.trim() || '';
 		let sourceKey: string;
 		let sourceKind: 'cutout' | 'padded_crop';
+		let sourceBytes: ArrayBuffer | null = null;
+		let sourceContentType: string | null = null;
 		if (cutoutKey) {
 			sourceKey = cutoutKey;
 			sourceKind = 'cutout';
+			const obj = await this.env.OUTFIT_PHOTOS_BUCKET.get(cutoutKey);
+			if (obj) {
+				sourceBytes = await obj.arrayBuffer();
+				sourceContentType = obj.httpMetadata?.contentType || 'image/png';
+			}
 		} else {
 			// Apparel: never feed the full outfit photo — padded crop only.
 			const cutout = createCutoutService(this.env, log);
@@ -200,6 +208,8 @@ export class GarmentFaceService {
 			});
 			sourceKey = cropped.cropImageKey;
 			sourceKind = 'padded_crop';
+			sourceBytes = cropped.cropJpeg;
+			sourceContentType = 'image/jpeg';
 			log.info('garment_face_packshot_using_padded_crop', {
 				crop_image_key: sourceKey,
 				crop_width: cropped.cropWidth,
@@ -207,17 +217,29 @@ export class GarmentFaceService {
 			});
 		}
 
+		const meanLuma =
+			sourceBytes != null
+				? await opaqueMeanLumaForPackshotBg({
+						bytes: sourceBytes,
+						contentType: sourceContentType,
+						images: this.env.IMAGES,
+					})
+				: null;
+		const studioBg = resolvePackshotStudioBackground({ color: job.color, meanLuma });
+
 		const typeLabel = packshotTypeLabel({
 			label: job.label,
 			category: job.category,
 			subcategory: job.subcategory,
 		});
+		const colorHint = packshotColorHint({ color: job.color, category: job.category });
 		const sourceUrl = await signDownloadUrlForKey(sourceKey);
 		const packshot = await falNanoBananaFlatlay({
 			apiKey: this.env.FAL_KEY,
 			imageUrl: sourceUrl,
 			label: typeLabel,
-			color: job.color,
+			color: colorHint,
+			meanLuma,
 			category: job.category,
 			subcategory: job.subcategory,
 			log,
@@ -239,6 +261,9 @@ export class GarmentFaceService {
 			flatlay_image_key: flatlayKey,
 			packshot_source: sourceKind,
 			packshot_type_label: typeLabel,
+			packshot_color_hint: colorHint,
+			packshot_background: studioBg.hex,
+			packshot_mean_luma: meanLuma != null ? Number(meanLuma.toFixed(1)) : null,
 			face_source: faceSourceFromKeys({
 				cutoutImageKey: cutoutKey || existing?.cutout_image_key,
 				flatlayImageKey: flatlayKey,
@@ -259,6 +284,7 @@ export class GarmentFaceService {
 			category: job.category,
 			subcategory: job.subcategory,
 		});
+		const colorHint = packshotColorHint({ color: job.color, category: job.category });
 
 		const loadPaddedCrop = async () => {
 			return createCutoutService(this.env, log).cropFaceJpegFromR2({
@@ -270,6 +296,9 @@ export class GarmentFaceService {
 		};
 
 		let trustedCutoutKey: string | null = null;
+		let trustedCutoutMeanLuma: number | null = null;
+		let trustedCutoutBytes: ArrayBuffer | null = null;
+		let trustedCutoutContentType: string | null = null;
 		if (cutoutKey) {
 			const obj = await this.env.OUTFIT_PHOTOS_BUCKET.get(cutoutKey);
 			if (obj) {
@@ -278,10 +307,14 @@ export class GarmentFaceService {
 				const verdict = passesFootwearStudioCutout(quality);
 				if (verdict.ok) {
 					trustedCutoutKey = cutoutKey;
+					trustedCutoutMeanLuma = quality.meanLuma;
+					trustedCutoutBytes = cutoutBytes;
+					trustedCutoutContentType = obj.httpMetadata?.contentType || 'image/png';
 					log.info('garment_face_footwear_cutout_trusted', {
 						cutout_image_key: cutoutKey,
 						opaque_frac: quality.opaqueFrac,
 						fill_density: quality.fillDensity,
+						mean_luma: Number(quality.meanLuma.toFixed(1)),
 					});
 				} else {
 					log.info('garment_face_footwear_studio_cutout_untrusted', {
@@ -304,7 +337,8 @@ export class GarmentFaceService {
 					apiKey: this.env.FAL_KEY,
 					imageUrl: sourceUrl,
 					label: typeLabel,
-					color: job.color,
+					color: colorHint,
+					meanLuma: trustedCutoutMeanLuma,
 					category: job.category,
 					subcategory: job.subcategory,
 					log,
@@ -322,12 +356,19 @@ export class GarmentFaceService {
 					log.warn('garment_face_packshot_persist_missed', { flatlay_image_key: flatlayKey });
 					return;
 				}
+				const studioBg = resolvePackshotStudioBackground({
+					color: job.color,
+					meanLuma: trustedCutoutMeanLuma,
+				});
 				log.info('garment_face_packshot_stored', {
 					flatlay_image_key: flatlayKey,
 					packshot_source: 'cutout',
 					packshot_model: packshot.model,
 					packshot_type_label: typeLabel,
-					packshot_background: resolvePackshotStudioBackground({ color: job.color }).hex,
+					packshot_color_hint: colorHint,
+					packshot_background: studioBg.hex,
+					packshot_mean_luma:
+						trustedCutoutMeanLuma != null ? Number(trustedCutoutMeanLuma.toFixed(1)) : null,
 					footwear_generative: true,
 					face_source: faceSourceFromKeys({
 						cutoutImageKey: trustedCutoutKey,
@@ -348,8 +389,17 @@ export class GarmentFaceService {
 		let source: 'cutout' | 'padded_crop';
 		let contentType: string;
 		let cutoutImageKey: string | null = trustedCutoutKey;
+		let meanLuma: number | null = trustedCutoutMeanLuma;
 
-		if (trustedCutoutKey) {
+		if (trustedCutoutKey && trustedCutoutBytes) {
+			imageBytes = trustedCutoutBytes;
+			source = 'cutout';
+			contentType = trustedCutoutContentType || 'image/png';
+			log.info('garment_face_footwear_studio_using_cutout', {
+				cutout_image_key: trustedCutoutKey,
+				after_generative_fallback: true,
+			});
+		} else if (trustedCutoutKey) {
 			const obj = await this.env.OUTFIT_PHOTOS_BUCKET.get(trustedCutoutKey);
 			if (!obj) {
 				cutoutImageKey = null;
@@ -357,10 +407,22 @@ export class GarmentFaceService {
 				imageBytes = cropped.cropJpeg;
 				source = 'padded_crop';
 				contentType = 'image/jpeg';
+				meanLuma = await opaqueMeanLumaForPackshotBg({
+					bytes: imageBytes,
+					contentType,
+					images: this.env.IMAGES,
+				});
 			} else {
 				imageBytes = await obj.arrayBuffer();
 				source = 'cutout';
 				contentType = obj.httpMetadata?.contentType || 'image/png';
+				meanLuma =
+					trustedCutoutMeanLuma ??
+					(await opaqueMeanLumaForPackshotBg({
+						bytes: imageBytes,
+						contentType,
+						images: this.env.IMAGES,
+					}));
 				log.info('garment_face_footwear_studio_using_cutout', {
 					cutout_image_key: trustedCutoutKey,
 					after_generative_fallback: true,
@@ -371,6 +433,11 @@ export class GarmentFaceService {
 			imageBytes = cropped.cropJpeg;
 			source = 'padded_crop';
 			contentType = 'image/jpeg';
+			meanLuma = await opaqueMeanLumaForPackshotBg({
+				bytes: imageBytes,
+				contentType,
+				images: this.env.IMAGES,
+			});
 			log.info('garment_face_footwear_studio_using_padded_crop', {
 				crop_image_key: cropped.cropImageKey,
 			});
@@ -382,6 +449,7 @@ export class GarmentFaceService {
 			source,
 			contentType,
 			color: job.color,
+			meanLuma,
 		});
 		const flatlayKey = `cutouts/faces/${job.closetItemId}/flatlay-${crypto.randomUUID()}.jpg`;
 		await this.env.OUTFIT_PHOTOS_BUCKET.put(flatlayKey, studio.bytes, {
@@ -401,6 +469,7 @@ export class GarmentFaceService {
 			packshot_source: source === 'cutout' ? 'studio_cutout' : 'studio_crop',
 			packshot_model: studio.model,
 			packshot_background: studio.background,
+			packshot_mean_luma: meanLuma != null ? Number(meanLuma.toFixed(1)) : null,
 			packshot_type_label: typeLabel,
 			footwear_generative: false,
 			face_source: faceSourceFromKeys({

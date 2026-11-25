@@ -26,6 +26,8 @@ export type FlatlayPromptOptions = {
 	label: string;
 	/** Extract color string — hint only; reference pixels win on conflict. */
 	color?: string | null;
+	/** Opaque mean luma (0–255) from cutout/crop — preferred for studio BG swatch. */
+	meanLuma?: number | null;
 	category?: string | null;
 	subcategory?: string | null;
 };
@@ -110,7 +112,10 @@ export function flatlayPromptForGarment(options: FlatlayPromptOptions): string {
 		);
 	}
 	parts.push(...categoryGuidance(options.category, options.subcategory));
-	const studioBg = resolvePackshotStudioBackground({ color: options.color });
+	const studioBg = resolvePackshotStudioBackground({
+		color: options.color,
+		meanLuma: options.meanLuma,
+	});
 	parts.push(
 		'No person, no mannequin, no hands, no phone, no room background.',
 		studioBg.promptClause,
@@ -132,12 +137,14 @@ export async function falNanoBananaFlatlay(params: {
 	imageUrl: string;
 	label: string;
 	color?: string | null;
+	/** Opaque mean luma from source cutout/crop — drives mint vs charcoal backdrop. */
+	meanLuma?: number | null;
 	category?: string | null;
 	subcategory?: string | null;
 	log?: Logger;
 	signal?: AbortSignal;
 }): Promise<{ pngBytes: Uint8Array; model: string }> {
-	const { apiKey, imageUrl, label, color, category, subcategory, log, signal } = params;
+	const { apiKey, imageUrl, label, color, meanLuma, category, subcategory, log, signal } = params;
 	if (!apiKey?.trim()) {
 		throw new SegmentError('FAL_KEY is not set');
 	}
@@ -156,7 +163,7 @@ export async function falNanoBananaFlatlay(params: {
 			log,
 			signal,
 			body: {
-				prompt: flatlayPromptForGarment({ label, color, category, subcategory }),
+				prompt: flatlayPromptForGarment({ label, color, meanLuma, category, subcategory }),
 				image_urls: [imageUrl],
 				num_images: 1,
 				aspect_ratio: '1:1',

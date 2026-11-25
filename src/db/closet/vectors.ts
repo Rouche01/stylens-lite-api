@@ -15,6 +15,7 @@ export function WithClosetVectors<TBase extends Ctor>(Base: TBase) {
 			id: string;
 			user_id: string;
 			label: string;
+			color: string;
 			category: string;
 			subcategory: string;
 			vector_indexed_at: number | null;
@@ -24,7 +25,7 @@ export function WithClosetVectors<TBase extends Ctor>(Base: TBase) {
 			const row = await this.db
 				.prepare(
 					`
-					SELECT id, user_id, label, category, subcategory, vector_indexed_at, index_status, index_attempts
+					SELECT id, user_id, label, color, category, subcategory, vector_indexed_at, index_status, index_attempts
 					FROM closet_items WHERE id = ?
 					`
 				)
@@ -33,6 +34,7 @@ export function WithClosetVectors<TBase extends Ctor>(Base: TBase) {
 					id: string;
 					user_id: string;
 					label: string;
+					color: string | null;
 					category: string;
 					subcategory: string;
 					vector_indexed_at: number | null;
@@ -44,6 +46,7 @@ export function WithClosetVectors<TBase extends Ctor>(Base: TBase) {
 				id: row.id,
 				user_id: row.user_id,
 				label: row.label,
+				color: row.color ?? '',
 				category: row.category,
 				subcategory: row.subcategory ?? '',
 				vector_indexed_at: row.vector_indexed_at ?? null,

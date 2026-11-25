@@ -7,10 +7,11 @@ import {
 	evaluateFaceCutoutPng,
 	falBirefnetMatte,
 	falNanoBananaFlatlay,
+	opaqueMeanLumaForPackshotBg,
 	passesFaceQuality,
 	SegmentError,
 } from 'services/segmentation';
-import { packshotTypeLabel } from 'services/closet_face/packshotLabel';
+import { packshotColorHint, packshotTypeLabel } from 'services/closet_face/packshotLabel';
 import { ApiRequest } from 'types';
 import {
 	CLOSET_PREVIEW_CROP_WIDTH,
@@ -123,6 +124,18 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 				model: storedFlatlayUrl ? 'stored' : '',
 			};
 			if (!storedFlatlayUrl && wantPackshot) {
+				let meanLuma: number | null = null;
+				const cutoutKey = details.cutout_image_key?.trim();
+				if (cutoutKey) {
+					const cutoutObj = await env.OUTFIT_PHOTOS_BUCKET.get(cutoutKey);
+					if (cutoutObj) {
+						meanLuma = await opaqueMeanLumaForPackshotBg({
+							bytes: await cutoutObj.arrayBuffer(),
+							contentType: cutoutObj.httpMetadata?.contentType || 'image/png',
+							images: env.IMAGES,
+						});
+					}
+				}
 				packshot = await buildPackshotFace({
 					sourceUrl: face.url || (await signDownloadUrlForKey(wear.image_key)),
 					label: packshotTypeLabel({
@@ -130,7 +143,8 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 						category: details.category,
 						subcategory: details.subcategory,
 					}),
-					color: details.color,
+					color: packshotColorHint({ color: details.color, category: details.category }),
+					meanLuma,
 					category: details.category,
 					subcategory: details.subcategory,
 					log: request.log,
@@ -281,6 +295,7 @@ async function buildPackshotFace(params: {
 	sourceUrl: string;
 	label: string;
 	color?: string | null;
+	meanLuma?: number | null;
 	category?: string | null;
 	subcategory?: string | null;
 	log: ApiRequest['log'];
@@ -295,6 +310,7 @@ async function buildPackshotFace(params: {
 			imageUrl: params.sourceUrl,
 			label: params.label,
 			color: params.color,
+			meanLuma: params.meanLuma,
 			category: params.category,
 			subcategory: params.subcategory,
 			log: params.log,

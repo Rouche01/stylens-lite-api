@@ -21,6 +21,7 @@ export {
 	faceQualityRank,
 	faceQualityThresholds,
 	isFootwearCategory,
+	opaqueMeanLumaForPackshotBg,
 	packshotRequiresTrustedCutout,
 	passesFaceQuality,
 	passesFootwearStudioCutout,

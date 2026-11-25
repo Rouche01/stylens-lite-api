@@ -13,11 +13,36 @@ describe('flatlayPromptForGarment', () => {
 
 	it('picks mint backdrop for dark colors and charcoal for light', () => {
 		const dark = flatlayPromptForGarment({ label: 'navy jacket', color: 'navy' });
-		expect(dark).toContain('#E8F0EE');
 		expect(dark).toMatch(/solid seamless soft mint/i);
+		expect(dark).not.toMatch(/#[0-9A-Fa-f]{3,8}/);
 		const light = flatlayPromptForGarment({ label: 'white sneakers', color: 'white' });
-		expect(light).toContain('#6B736E');
 		expect(light).toMatch(/charcoal-gray/i);
+		expect(light).not.toMatch(/#[0-9A-Fa-f]{3,8}/);
+	});
+
+	it('uses mean luma over color for studio backdrop when decisive', () => {
+		const mislabeledLight = flatlayPromptForGarment({
+			label: 'tee',
+			color: 'white',
+			meanLuma: 40,
+		});
+		expect(mislabeledLight).toMatch(/soft mint/i);
+		const mislabeledDark = flatlayPromptForGarment({
+			label: 'tee',
+			color: 'black',
+			meanLuma: 200,
+		});
+		expect(mislabeledDark).toMatch(/charcoal-gray/i);
+	});
+
+	it('mid-band luma + beige picks charcoal backdrop wording', () => {
+		const prompt = flatlayPromptForGarment({
+			label: 'half-zip',
+			color: 'beige',
+			meanLuma: 139.2,
+		});
+		expect(prompt).toMatch(/charcoal-gray/i);
+		expect(prompt).not.toMatch(/soft mint/i);
 	});
 
 	it('adds footwear silhouette rules', () => {
