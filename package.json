@@ -19,6 +19,7 @@
 		"cf-typegen": "wrangler types",
 		"db:migrate": "bash scripts/migrate.sh",
 		"backfill:blurhash": "node scripts/backfill-blurhash.mjs",
+		"backfill:closet-appearance": "node scripts/backfill-closet-appearance.mjs",
 		"db:init:local": "wrangler d1 execute GOSTYLENS_DB --local --file=./db/schema.sql",
 		"db:init:prod": "wrangler d1 execute GOSTYLENS_DB --remote --file=./db/schema.sql --env production",
 		"db:init:staging": "wrangler d1 execute GOSTYLENS_DB --remote --file=./db/schema.sql --env staging",

@@ -201,6 +201,8 @@ declare namespace Cloudflare {
 		FEATURE_FLAG_OVERRIDES: string;
 		/** Dedicated user for extract/identity eval cycles. Reset refuses any other id. */
 		EVAL_USER_ID?: string;
+		/** Allow POST /closet/eval/appearance-backfill apply (dry-run always OK for EVAL_USER_ID). */
+		CLOSET_APPEARANCE_BACKFILL_ENABLED?: string;
 		GARMENT_FACE_CUTOUT_ENABLED?: string;
 		GARMENT_FACE_PACKSHOT_ENABLED?: string;
 		CLOSET_ITEMS?: VectorizeIndex;

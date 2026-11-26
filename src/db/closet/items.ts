@@ -261,6 +261,76 @@ export function WithClosetItems<TBase extends Ctor>(Base: TBase) {
 		}
 
 		/**
+		 * Admin/eval appearance hygiene backfill — updates display `label` + `color` only.
+		 * Does not touch Vectorize / probe_embed.
+		 */
+		async updateClosetItemAppearance(
+			userId: string,
+			itemId: string,
+			appearance: { label: string; color: string }
+		): Promise<{ id: string; label: string; color: string; updated_at: number } | null> {
+			const now = Date.now();
+			const label = appearance.label.trim();
+			const color = appearance.color.trim();
+			const result = await this.db
+				.prepare(
+					`
+					UPDATE closet_items
+					SET label = ?, color = ?, updated_at = ?
+					WHERE id = ? AND user_id = ?
+					`
+				)
+				.bind(label, color, now, itemId, userId)
+				.run();
+
+			if (!result.success || (result.meta?.changes ?? 0) < 1) {
+				return null;
+			}
+
+			return { id: itemId, label, color, updated_at: now };
+		}
+
+		/** Rows for appearance backfill (includes probe_embed for crop_color). */
+		async listClosetItemsForAppearanceBackfill(userId: string): Promise<
+			Array<{
+				id: string;
+				label: string;
+				color: string;
+				category: string;
+				subcategory: string;
+				probe_embed: ClosetMatchProbeEmbed | null;
+			}>
+		> {
+			const result = await this.db
+				.prepare(
+					`
+					SELECT id, label, color, category, subcategory, probe_embed
+					FROM closet_items
+					WHERE user_id = ?
+					ORDER BY created_at ASC
+					`
+				)
+				.bind(userId)
+				.all<{
+					id: string;
+					label: string;
+					color: string;
+					category: string;
+					subcategory: string;
+					probe_embed: string | null;
+				}>();
+
+			return (result.results || []).map((row) => ({
+				id: row.id,
+				label: row.label,
+				color: row.color,
+				category: row.category,
+				subcategory: row.subcategory,
+				probe_embed: parseClosetMatchProbeEmbed(row.probe_embed),
+			}));
+		}
+
+		/**
 		 * Links a closet item to an outfit with bounding box coordinates.
 		 */
 		async linkClosetItemToOutfit(params: {

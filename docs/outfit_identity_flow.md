@@ -64,6 +64,27 @@ After changing that prompt or schema, bust the smoke extract cache so Claude re-
 npm run extract:smoke -- --reuse-extract --bust-extract-cache
 ```
 
+### Smoke check — olive / sage cap (label hygiene)
+
+Canonical fixture for “extract said black, pixels are olive”:
+
+```bash
+# IMG_3009 cycle includes the olive/sage baseball cap (see docs/identity_manifest.md)
+npm run extract:smoke -- --reuse-extract --bust-extract-cache \
+  IMG_3009.jpg B016F629-2536-4E9D-A065-795EF80F88C4_1_102_o.jpeg IMG_0379.JPG
+```
+
+**Pass signals (display, not identity knobs):**
+
+| Check | Expect |
+|-------|--------|
+| Cap D1 / smoke `label` + `color` | Not `black …` when crop HSL is chromatic green/olive/sage |
+| Type | `baseball cap` / `hat` family — type-first, color only in `color` |
+| Packshot hint | Type-only for accessories (`appearanceColorHint` omits accessory color) |
+| Unit tables | `test/closet_appearance.spec.ts` (type / color / junk); `test/closet_appearance_backfill.spec.ts` |
+
+Identity ask/create rates for this cycle are a separate bar (`docs/identity_ship_checklist.md`). Hygiene must not change embeddings.
+
 ### Write / packshot surfaces
 
 | Surface | Hygiened D1? | Packshot job payload |
@@ -75,6 +96,18 @@ npm run extract:smoke -- --reuse-extract --bust-extract-cache
 | Preview regenerate | Reads D1 | `hygienizedPackshotHints` on detail fields |
 
 Plan: [`.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md`](../.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md).
+
+### Eval appearance backfill (optional)
+
+Legacy eval tiles created before hygiene can be re-labeled without re-embedding:
+
+```bash
+npm run backfill:closet-appearance              # dry-run (EVAL_USER_ID only)
+# .dev.vars: CLOSET_APPEARANCE_BACKFILL_ENABLED=true
+npm run backfill:closet-appearance -- --apply   # writes label + color only
+```
+
+`POST /closet/eval/appearance-backfill` — admin key; `userId` must match `EVAL_USER_ID`; default `dryRun: true`. Does **not** rewrite Vectorize.
 
 ## Happy path (queue)
 

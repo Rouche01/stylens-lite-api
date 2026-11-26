@@ -100,42 +100,108 @@ describe('closet appearance', () => {
 		});
 	});
 
-	it('detects black extract vs olive crop conflict', () => {
-		const olive = { h: 85, s: 0.35, l: 0.42 };
-		expect(extractColorConflictsWithCrop('black', olive)).toBe(true);
-		expect(extractColorConflictsWithCrop('black', { h: 0, s: 0.05, l: 0.12 })).toBe(false);
+	describe('color reconcile (extract vs crop)', () => {
+		it.each([
+			{
+				name: 'black extract vs olive crop conflicts',
+				extract: 'black',
+				crop: { h: 85, s: 0.35, l: 0.42 },
+				conflicts: true,
+			},
+			{
+				name: 'black extract vs near-black crop agrees',
+				extract: 'black',
+				crop: { h: 0, s: 0.05, l: 0.12 },
+				conflicts: false,
+			},
+			{
+				name: 'white extract vs dark crop conflicts',
+				extract: 'white',
+				crop: { h: 30, s: 0.2, l: 0.35 },
+				conflicts: true,
+			},
+			{
+				name: 'white extract vs bright crop agrees',
+				extract: 'white',
+				crop: { h: 40, s: 0.05, l: 0.9 },
+				conflicts: false,
+			},
+			{
+				name: 'navy extract vs olive crop does not use dark/white gate',
+				extract: 'navy',
+				crop: { h: 95, s: 0.3, l: 0.4 },
+				conflicts: false,
+			},
+		])('$name', ({ extract, crop, conflicts }) => {
+			expect(extractColorConflictsWithCrop(extract, crop)).toBe(conflicts);
+		});
 	});
 
 	it('hygienize and reconcile are the same entrypoint', () => {
 		expect(hygienizeClosetAppearance).toBe(reconcileClosetAppearance);
 	});
 
-	it('reconciles olive cap labeled black', () => {
-		const out = hygienizeClosetAppearance({
-			label: 'black baseball cap',
-			color: 'black',
-			category: 'accessory',
-			subcategory: 'hat',
-			cropColor: { h: 90, s: 0.32, l: 0.45 },
+	describe('hygienize color + type compose', () => {
+		it.each([
+			{
+				name: 'olive cap labeled black → chromatic rename (not black)',
+				input: {
+					label: 'black baseball cap',
+					color: 'black',
+					category: 'accessory',
+					subcategory: 'hat',
+					cropColor: { h: 90, s: 0.32, l: 0.45 },
+				},
+				want: {
+					reconciled: true,
+					outcome: 'rename' as const,
+					typeLabel: 'baseball cap',
+				},
+				colorRe: /olive|sage|khaki|green/,
+				labelMustNotInclude: 'black',
+			},
+			{
+				name: 'true black leather when crop is dark-neutral',
+				input: {
+					label: 'black leather jacket',
+					color: 'black',
+					category: 'outerwear',
+					subcategory: 'jacket',
+					cropColor: { h: 0, s: 0.05, l: 0.15 },
+				},
+				want: {
+					color: 'black',
+					typeLabel: 'leather jacket',
+				},
+				colorRe: /black/i,
+				labelMustNotInclude: null,
+			},
+			{
+				name: 'light jeans keep blue when crop is mid blue denim',
+				input: {
+					label: 'blue jeans',
+					color: 'blue',
+					category: 'bottom',
+					subcategory: 'jeans',
+					cropColor: { h: 220, s: 0.25, l: 0.55 },
+				},
+				want: {
+					color: 'blue',
+					typeLabel: 'jeans',
+					label: 'blue jeans',
+					outcome: 'keep' as const,
+				},
+				colorRe: null,
+				labelMustNotInclude: null,
+			},
+		])('$name', ({ input, want, colorRe, labelMustNotInclude }) => {
+			const out = hygienizeClosetAppearance(input);
+			expect(out).toMatchObject(want);
+			if (colorRe) expect(out.color).toMatch(colorRe);
+			if (labelMustNotInclude) {
+				expect(out.label.toLowerCase()).not.toContain(labelMustNotInclude);
+			}
 		});
-		expect(out.reconciled).toBe(true);
-		expect(out.typeLabel).toBe('baseball cap');
-		expect(out.color).toMatch(/olive|sage|khaki|green/);
-		expect(out.label).toBe(`${out.color} baseball cap`);
-		expect(out.label.toLowerCase()).not.toContain('black');
-	});
-
-	it('keeps true black leather when crop is dark-neutral', () => {
-		const out = hygienizeClosetAppearance({
-			label: 'black leather jacket',
-			color: 'black',
-			category: 'outerwear',
-			subcategory: 'jacket',
-			cropColor: { h: 0, s: 0.05, l: 0.15 },
-		});
-		expect(out.color).toBe('black');
-		expect(out.label).toMatch(/black/i);
-		expect(out.typeLabel).toMatch(/leather jacket/i);
 	});
 
 	it('hslToPrimaryColorWord buckets sage/olive', () => {

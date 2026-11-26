@@ -16,6 +16,7 @@ import getClosetIdentityStatusHandler from './handlers/getClosetIdentityStatusHa
 import listPendingClosetMatchesHandler from './handlers/listPendingClosetMatchesHandler';
 import resolveClosetMatchHandler from './handlers/resolveClosetMatchHandler';
 import resetEvalUserHandler from './handlers/resetEvalUserHandler';
+import backfillClosetAppearanceHandler from './handlers/backfillClosetAppearanceHandler';
 import evalClosetFacesHandler from './handlers/evalClosetFacesHandler';
 
 const requireClosetBrowse = requireFeatureFlagMiddleware(FeatureFlags.closetBrowse, {
@@ -29,6 +30,8 @@ router.post('/identity/embed', adminApiKeyMiddleware, embedClosetCropHandler);
 router.post('/identity/query', adminApiKeyMiddleware, queryClosetCropHandler);
 /** Wipe EVAL_USER_ID closet/identity state between eval cycles. */
 router.post('/eval/reset', adminApiKeyMiddleware, resetEvalUserHandler);
+/** Re-hygienize EVAL_USER_ID display label/color (dry-run default; no Vectorize). */
+router.post('/eval/appearance-backfill', adminApiKeyMiddleware, backfillClosetAppearanceHandler);
 /** Judge crop vs stored cutout/packshot for EVAL_USER_ID (HTML). */
 router.get('/eval/faces', adminApiKeyQueryMiddleware, evalClosetFacesHandler);
 router.get(

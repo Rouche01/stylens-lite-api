@@ -35,6 +35,8 @@ ADMIN_API_KEY=dummy
 EVAL_USER_ID=
 # Optional API origin for smoke/reset scripts (default http://127.0.0.1:8787)
 # EVAL_API_BASE_URL=http://127.0.0.1:8787
+# Apply closet appearance hygiene backfill (npm run backfill:closet-appearance -- --apply). Dry-run works without this.
+# CLOSET_APPEARANCE_BACKFILL_ENABLED=true
 
 # Webhooks
 REVENUECAT_WEBHOOK_SECRET=dummy
