@@ -32,6 +32,12 @@ const COLOR_WORD_RE =
 
 const DARK_EXTRACT_RE = /\b(black|charcoal|ebony|ink|midnight)\b/i;
 const WHITE_EXTRACT_RE = /\b(white|off[\s-]?white|ivory|cream)\b/i;
+/** Warm-family extract words that lighting can flip vs crop (footwear soften path). */
+const WARM_FAMILY_EXTRACT_RE = /\b(brown|orange|tan|white|off[\s-]?white|ivory|cream)\b/i;
+
+/** Mid warm hue band where dim lighting flips orange↔brown (approx Christmas sneakers). */
+const WARM_MID_HUE_MIN = 20;
+const WARM_MID_HUE_MAX = 45;
 
 /** Free-text “types” that are scrap / non-items — rename to subcategory, never invent a tile. */
 const JUNK_TYPE_PHRASE_RE = /^(band|strip|hem|scrap|sliver|peek|edge|corner|fragment)$/i;
@@ -311,11 +317,26 @@ export function closetTypePhrase(options: {
 	return subcategoryFallback(subcategory, category);
 }
 
+function isFootwearCategory(category?: string | null): boolean {
+	return normalizeTaxonomy(category) === 'footwear';
+}
+
+/** Chromatic mid-warm crop — lighting can push L across the old orange/brown split. */
+function isWarmMidBandCrop(hsl: AppearanceColorSignature): boolean {
+	return hsl.s >= 0.1 && hsl.h >= WARM_MID_HUE_MIN && hsl.h < WARM_MID_HUE_MAX;
+}
+
 /**
  * Map crop HSL → a short extract-style color word for UI / packshot hints.
  * Coarse buckets only — enough to stop "black" on olive/sage fabric.
+ *
+ * Footwear: mid-warm band collapses to brown/tan (no orange) so dim vs bright first
+ * photos do not freeze different display words forever on ask→same.
  */
-export function hslToPrimaryColorWord(hsl: AppearanceColorSignature): string {
+export function hslToPrimaryColorWord(
+	hsl: AppearanceColorSignature,
+	options?: { category?: string | null }
+): string {
 	const { h, s, l } = hsl;
 	if (l < 0.12) return 'black';
 	if (l > 0.88 && s < 0.12) return 'white';
@@ -326,7 +347,13 @@ export function hslToPrimaryColorWord(hsl: AppearanceColorSignature): string {
 		return 'white';
 	}
 	if (h < 20 || h >= 340) return l < 0.35 ? 'burgundy' : l > 0.7 ? 'pink' : 'red';
-	if (h < 45) return l < 0.4 ? 'brown' : l > 0.65 ? 'tan' : 'orange';
+	if (h < WARM_MID_HUE_MAX) {
+		// Footwear soften: h∈[20,45) → tan (light) / brown (else). Apparel keeps vivid orange.
+		if (isFootwearCategory(options?.category) && h >= WARM_MID_HUE_MIN) {
+			return l > 0.65 ? 'tan' : 'brown';
+		}
+		return l < 0.4 ? 'brown' : l > 0.65 ? 'tan' : 'orange';
+	}
 	if (h < 70) return l > 0.55 ? 'tan' : 'khaki';
 	if (h < 100) return l < 0.4 ? 'olive' : 'sage';
 	if (h < 160) return l < 0.35 ? 'forest' : 'green';
@@ -336,18 +363,37 @@ export function hslToPrimaryColorWord(hsl: AppearanceColorSignature): string {
 	return l > 0.65 ? 'pink' : 'burgundy';
 }
 
+function extractWarmFamilyConflictsWithCrop(
+	extractColor: string,
+	crop: AppearanceColorSignature,
+	category?: string | null
+): boolean {
+	if (!isFootwearCategory(category)) return false;
+	if (!WARM_FAMILY_EXTRACT_RE.test(extractColor)) return false;
+	if (!isWarmMidBandCrop(crop)) return false;
+	const softened = hslToPrimaryColorWord(crop, { category });
+	// Prefer crop when extract does not already match the stable family word.
+	return !new RegExp(`\\b${softened}\\b`, 'i').test(extractColor.trim());
+}
+
 /**
- * Extract color string conflicts with measured crop HSL (classic olive-as-black).
+ * Extract color string conflicts with measured crop HSL (classic olive-as-black;
+ * footwear also softens warm orange/brown/tan/white vs mid-warm crop).
  */
 export function extractColorConflictsWithCrop(
 	extractColor: string | null | undefined,
-	crop: AppearanceColorSignature
+	crop: AppearanceColorSignature,
+	options?: { category?: string | null }
 ): boolean {
 	const color = (extractColor || '').trim();
 	if (!color) return false;
 
 	if (DARK_EXTRACT_RE.test(color)) {
 		if (isNearBlack(crop) || isDarkNeutral(crop)) return false;
+		return true;
+	}
+	// Footwear warm-band before generic white gate (mid-L warm is not "bright white").
+	if (extractWarmFamilyConflictsWithCrop(color, crop, options?.category)) {
 		return true;
 	}
 	if (WHITE_EXTRACT_RE.test(color)) {
@@ -403,10 +449,12 @@ export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetA
 	const extractColor = (input.color || '').trim();
 	const crop = input.cropColor;
 
+	const hslOpts = { category };
+
 	// Defense in depth with extract sanitize + createGate — never "rescue" into a display tile.
 	if (isJunkPeekExtractLabel(input.label)) {
 		const typeLabel = subcategoryFallback(subcategory, category);
-		const color = extractColor || (crop ? hslToPrimaryColorWord(crop) : '');
+		const color = extractColor || (crop ? hslToPrimaryColorWord(crop, hslOpts) : '');
 		const label = color ? `${color} ${typeLabel}`.trim() : typeLabel;
 		return composeAppearance({
 			typeLabel,
@@ -419,8 +467,8 @@ export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetA
 
 	const typeLabel = closetTypePhrase(input);
 
-	if (crop && extractColorConflictsWithCrop(extractColor, crop)) {
-		const color = hslToPrimaryColorWord(crop);
+	if (crop && extractColorConflictsWithCrop(extractColor, crop, hslOpts)) {
+		const color = hslToPrimaryColorWord(crop, hslOpts);
 		return composeAppearance({
 			typeLabel,
 			color,
@@ -430,7 +478,7 @@ export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetA
 		});
 	}
 
-	const color = extractColor || (crop ? hslToPrimaryColorWord(crop) : '');
+	const color = extractColor || (crop ? hslToPrimaryColorWord(crop, hslOpts) : '');
 	const label = color ? `${color} ${typeLabel}`.trim() : typeLabel;
 	const reconciled =
 		label.toLowerCase() !== (input.label || '').trim().toLowerCase() ||

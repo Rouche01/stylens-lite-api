@@ -132,8 +132,29 @@ describe('closet appearance', () => {
 				crop: { h: 95, s: 0.3, l: 0.4 },
 				conflicts: false,
 			},
-		])('$name', ({ extract, crop, conflicts }) => {
-			expect(extractColorConflictsWithCrop(extract, crop)).toBe(conflicts);
+			{
+				name: 'footwear orange extract vs mid-warm crop softens to brown',
+				extract: 'orange',
+				crop: { h: 30, s: 0.45, l: 0.51 },
+				category: 'footwear',
+				conflicts: true,
+			},
+			{
+				name: 'footwear brown extract vs same mid-warm crop agrees',
+				extract: 'brown',
+				crop: { h: 30, s: 0.45, l: 0.51 },
+				category: 'footwear',
+				conflicts: false,
+			},
+			{
+				name: 'apparel orange extract keeps vivid orange (no warm soften)',
+				extract: 'orange',
+				crop: { h: 30, s: 0.45, l: 0.51 },
+				category: 'top',
+				conflicts: false,
+			},
+		])('$name', ({ extract, crop, category, conflicts }) => {
+			expect(extractColorConflictsWithCrop(extract, crop, category ? { category } : undefined)).toBe(conflicts);
 		});
 	});
 
@@ -194,6 +215,62 @@ describe('closet appearance', () => {
 				colorRe: null,
 				labelMustNotInclude: null,
 			},
+			{
+				name: 'footwear orange extract + dim warm crop → stable brown family',
+				input: {
+					label: 'orange sneakers',
+					color: 'orange',
+					category: 'footwear',
+					subcategory: 'sneakers',
+					cropColor: { h: 32, s: 0.5, l: 0.35 },
+				},
+				want: {
+					color: 'brown',
+					typeLabel: 'sneakers',
+					label: 'brown sneakers',
+					outcome: 'rename' as const,
+					reconciled: true,
+				},
+				colorRe: null,
+				labelMustNotInclude: 'orange',
+			},
+			{
+				name: 'footwear orange extract + brighter warm crop → same brown family',
+				input: {
+					label: 'orange sneakers',
+					color: 'orange',
+					category: 'footwear',
+					subcategory: 'sneakers',
+					cropColor: { h: 32, s: 0.5, l: 0.51 },
+				},
+				want: {
+					color: 'brown',
+					typeLabel: 'sneakers',
+					label: 'brown sneakers',
+					outcome: 'rename' as const,
+					reconciled: true,
+				},
+				colorRe: null,
+				labelMustNotInclude: 'orange',
+			},
+			{
+				name: 'apparel orange hoodie keeps orange on warm mid crop',
+				input: {
+					label: 'orange hoodie',
+					color: 'orange',
+					category: 'top',
+					subcategory: 'hoodie',
+					cropColor: { h: 32, s: 0.5, l: 0.51 },
+				},
+				want: {
+					color: 'orange',
+					typeLabel: 'hoodie',
+					label: 'orange hoodie',
+					outcome: 'keep' as const,
+				},
+				colorRe: null,
+				labelMustNotInclude: null,
+			},
 		])('$name', ({ input, want, colorRe, labelMustNotInclude }) => {
 			const out = hygienizeClosetAppearance(input);
 			expect(out).toMatchObject(want);
@@ -207,6 +284,18 @@ describe('closet appearance', () => {
 	it('hslToPrimaryColorWord buckets sage/olive', () => {
 		expect(hslToPrimaryColorWord({ h: 95, s: 0.3, l: 0.5 })).toBe('sage');
 		expect(hslToPrimaryColorWord({ h: 95, s: 0.3, l: 0.3 })).toBe('olive');
+	});
+
+	it('footwear warm mid band: L≈0.35 and L≈0.51 map to the same family word', () => {
+		const hue = 32;
+		const sat = 0.5;
+		const dim = hslToPrimaryColorWord({ h: hue, s: sat, l: 0.35 }, { category: 'footwear' });
+		const mid = hslToPrimaryColorWord({ h: hue, s: sat, l: 0.51 }, { category: 'footwear' });
+		expect(dim).toBe(mid);
+		expect(dim).toBe('brown');
+		// Apparel still splits orange in the mid-L band.
+		expect(hslToPrimaryColorWord({ h: hue, s: sat, l: 0.51 }, { category: 'top' })).toBe('orange');
+		expect(hslToPrimaryColorWord({ h: hue, s: sat, l: 0.35 }, { category: 'top' })).toBe('brown');
 	});
 
 	it('appearanceColorHint omits accessories', () => {
