@@ -12,11 +12,14 @@ export type PendingClosetMatchClientPayload = {
 	color_distance: number | null;
 	created_at: number;
 	probe: {
-		/** Hygiened provisional display name — Flutter ask sheet should show this. */
+		/**
+		 * Hygiened provisional name for *this crop* — use for “new item” / side-by-side
+		 * compare only. Do **not** use as the primary “Same as …?” title.
+		 */
 		label: string;
 		category: string;
 		subcategory: string;
-		/** Hygiened provisional color — Flutter ask sheet should show this. */
+		/** Hygiened provisional color for this crop (new / compare framing). */
 		color: string;
 		pattern: string;
 		/** Raw extract label (debug / calibration); not primary UI copy. */
@@ -31,9 +34,11 @@ export type PendingClosetMatchClientPayload = {
 	};
 	candidate: {
 		closet_item_id: string;
+		/** Closet D1 display name — primary “Same as …?” copy. */
 		label: string;
 		category: string;
 		subcategory: string;
+		/** Closet D1 color — primary “Same as …?” color chip when shown. */
 		color: string;
 		bounding_box: ClosetItemDetails['bounding_box'];
 		original_image_url?: string;

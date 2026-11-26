@@ -153,6 +153,20 @@ describe('closet appearance', () => {
 				category: 'top',
 				conflicts: false,
 			},
+			{
+				name: 'footwear white extract + Christmas warm-cast crop keeps white (no conflict)',
+				extract: 'white',
+				crop: { h: 27.66, s: 0.191, l: 0.514 },
+				category: 'footwear',
+				conflicts: false,
+			},
+			{
+				name: 'footwear white extract vs dark non-warm crop still conflicts',
+				extract: 'white',
+				crop: { h: 220, s: 0.25, l: 0.25 },
+				category: 'footwear',
+				conflicts: true,
+			},
 		])('$name', ({ extract, crop, category, conflicts }) => {
 			expect(extractColorConflictsWithCrop(extract, crop, category ? { category } : undefined)).toBe(conflicts);
 		});
@@ -216,7 +230,7 @@ describe('closet appearance', () => {
 				labelMustNotInclude: null,
 			},
 			{
-				name: 'footwear orange extract + dim warm crop → stable brown family',
+				name: 'footwear orange extract + saturated warm crop → stable brown family',
 				input: {
 					label: 'orange sneakers',
 					color: 'orange',
@@ -235,7 +249,7 @@ describe('closet appearance', () => {
 				labelMustNotInclude: 'orange',
 			},
 			{
-				name: 'footwear orange extract + brighter warm crop → same brown family',
+				name: 'footwear orange extract + brighter saturated warm crop → same brown family',
 				input: {
 					label: 'orange sneakers',
 					color: 'orange',
@@ -252,6 +266,61 @@ describe('closet appearance', () => {
 				},
 				colorRe: null,
 				labelMustNotInclude: 'orange',
+			},
+			{
+				name: 'Christmas white sneakers: white extract + warm-cast crop stays white',
+				input: {
+					label: 'white sneakers',
+					color: 'white',
+					category: 'footwear',
+					subcategory: 'sneakers',
+					cropColor: { h: 27.66, s: 0.191, l: 0.514 },
+				},
+				want: {
+					color: 'white',
+					typeLabel: 'sneakers',
+					label: 'white sneakers',
+					outcome: 'keep' as const,
+				},
+				colorRe: null,
+				labelMustNotInclude: 'brown',
+			},
+			{
+				name: 'Christmas white sneakers: orange extract + warm-cast crop → white (not brown)',
+				input: {
+					label: 'orange sneakers',
+					color: 'orange',
+					category: 'footwear',
+					subcategory: 'sneakers',
+					cropColor: { h: 27.66, s: 0.191, l: 0.514 },
+				},
+				want: {
+					color: 'white',
+					typeLabel: 'sneakers',
+					label: 'white sneakers',
+					outcome: 'rename' as const,
+					reconciled: true,
+				},
+				colorRe: null,
+				labelMustNotInclude: 'brown',
+			},
+			{
+				name: 'gray t-shirt + warm-cast tee crop stays gray',
+				input: {
+					label: 'gray t-shirt',
+					color: 'gray',
+					category: 'top',
+					subcategory: 't-shirt',
+					cropColor: { h: 20.56, s: 0.148, l: 0.468 },
+				},
+				want: {
+					color: 'gray',
+					typeLabel: 't-shirt',
+					label: 'gray t-shirt',
+					outcome: 'keep' as const,
+				},
+				colorRe: null,
+				labelMustNotInclude: null,
 			},
 			{
 				name: 'apparel orange hoodie keeps orange on warm mid crop',

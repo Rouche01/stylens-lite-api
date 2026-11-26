@@ -32,12 +32,17 @@ const COLOR_WORD_RE =
 
 const DARK_EXTRACT_RE = /\b(black|charcoal|ebony|ink|midnight)\b/i;
 const WHITE_EXTRACT_RE = /\b(white|off[\s-]?white|ivory|cream)\b/i;
-/** Warm-family extract words that lighting can flip vs crop (footwear soften path). */
-const WARM_FAMILY_EXTRACT_RE = /\b(brown|orange|tan|white|off[\s-]?white|ivory|cream)\b/i;
+/**
+ * Warm-family extract words that lighting can flip orange↔brown on footwear.
+ * Do **not** include white/cream — warm indoor cast on white sneakers must not rename to brown.
+ */
+const WARM_FAMILY_EXTRACT_RE = /\b(brown|orange|tan)\b/i;
 
 /** Mid warm hue band where dim lighting flips orange↔brown (approx Christmas sneakers). */
 const WARM_MID_HUE_MIN = 20;
 const WARM_MID_HUE_MAX = 45;
+/** Max sat for “warm cast on white leather” vs real brown/orange material. */
+const WARM_CAST_WHITE_MAX_S = 0.32;
 
 /** Free-text “types” that are scrap / non-items — rename to subcategory, never invent a tile. */
 const JUNK_TYPE_PHRASE_RE = /^(band|strip|hem|scrap|sliver|peek|edge|corner|fragment)$/i;
@@ -327,6 +332,20 @@ function isWarmMidBandCrop(hsl: AppearanceColorSignature): boolean {
 }
 
 /**
+ * White footwear under warm indoor light: mean crop HSL looks mid-warm (not near-white),
+ * but sat stays moderate. Trust extract `white` — do not rename to brown via white-gate or soften.
+ */
+function isWarmCastWhiteFootwearCrop(
+	crop: AppearanceColorSignature,
+	category?: string | null
+): boolean {
+	if (!isFootwearCategory(category)) return false;
+	if (!isWarmMidBandCrop(crop)) return false;
+	if (crop.s >= WARM_CAST_WHITE_MAX_S) return false;
+	return crop.l >= 0.28 && crop.l <= 0.72;
+}
+
+/**
  * Map crop HSL → a short extract-style color word for UI / packshot hints.
  * Coarse buckets only — enough to stop "black" on olive/sage fabric.
  *
@@ -378,7 +397,7 @@ function extractWarmFamilyConflictsWithCrop(
 
 /**
  * Extract color string conflicts with measured crop HSL (classic olive-as-black;
- * footwear also softens warm orange/brown/tan/white vs mid-warm crop).
+ * footwear softens orange/brown/tan vs mid-warm crop — never white→brown).
  */
 export function extractColorConflictsWithCrop(
 	extractColor: string | null | undefined,
@@ -392,11 +411,13 @@ export function extractColorConflictsWithCrop(
 		if (isNearBlack(crop) || isDarkNeutral(crop)) return false;
 		return true;
 	}
-	// Footwear warm-band before generic white gate (mid-L warm is not "bright white").
+	// Footwear warm-band (orange↔brown) before generic white gate.
 	if (extractWarmFamilyConflictsWithCrop(color, crop, options?.category)) {
 		return true;
 	}
 	if (WHITE_EXTRACT_RE.test(color)) {
+		// Christmas white Pumas: warm cast makes crop mid-warm mid-L — keep white.
+		if (isWarmCastWhiteFootwearCrop(crop, options?.category)) return false;
 		if (crop.l > 0.55) return false;
 		return true;
 	}
@@ -466,6 +487,27 @@ export function hygienizeClosetAppearance(input: ClosetAppearanceInput): ClosetA
 	}
 
 	const typeLabel = closetTypePhrase(input);
+
+	// White footwear + warm indoor cast: mean crop looks orange/brown. Prefer white when
+	// extract is white, a warm nickname (orange/brown/tan), or empty — never freeze brown.
+	if (crop && isWarmCastWhiteFootwearCrop(crop, category)) {
+		const warmNickname = WARM_FAMILY_EXTRACT_RE.test(extractColor);
+		const whiteExtract = WHITE_EXTRACT_RE.test(extractColor);
+		if (whiteExtract || warmNickname || !extractColor) {
+			const color = 'white';
+			const label = `${color} ${typeLabel}`.trim();
+			const reconciled =
+				label.toLowerCase() !== (input.label || '').trim().toLowerCase() ||
+				color.toLowerCase() !== extractColor.toLowerCase();
+			return composeAppearance({
+				typeLabel,
+				color,
+				label,
+				reconciled,
+				outcome: reconciled ? 'rename' : 'keep',
+			});
+		}
+	}
 
 	if (crop && extractColorConflictsWithCrop(extractColor, crop, hslOpts)) {
 		const color = hslToPrimaryColorWord(crop, hslOpts);

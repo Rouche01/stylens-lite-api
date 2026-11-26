@@ -30,7 +30,7 @@ const listPendingClosetMatchesHandler: RequestHandler<ApiRequest> = async (reque
 					? await signClosetOriginalUrl(candidateDetails.image_key, candidateDetails.original_image_url)
 					: undefined;
 
-				// Hygienize once for isolate tint + payload (probe.label/color are provisional).
+				// Hygienize once for isolate tint + payload (probe = provisional; Same-as uses candidate).
 				const draft = pendingClosetMatchClientPayload(match, { candidateDetails: null });
 				return pendingClosetMatchClientPayload(match, {
 					probeOriginalUrl,

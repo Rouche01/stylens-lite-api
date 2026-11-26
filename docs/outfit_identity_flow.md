@@ -36,15 +36,60 @@ Extract `label` + `color` are a **proposal**, not the closet title. At create / 
 | Consumer | Fields | Rules |
 |----------|--------|-------|
 | **Flutter list / detail** | `label`, `color` (+ `category` / `subcategory`) | Show D1 `label` as the tile/title name. Optional color chip may use `color`. Do **not** re-parse raw extract or invent a second display name. |
-| **Flutter ask sheet** | `GET /closet/matches/pending` → `probe.label` / `probe.color` | **Decision: hygiened provisional.** Show `probe.label` + `probe.color` (extract + crop HSL). Raw extract remains in `probe.extract_label` / `probe.extract_color` for debug. `appearance_outcome` is `keep` \| `rename` \| `ignore`. Not a closet tile until resolve. |
+| **Flutter ask sheet** | `GET /closet/matches/pending` → `candidate.*` + `probe.*` | **Same as …?** lead with **`candidate.label` / `candidate.color`** (closet D1 owner name). Use **`probe.label` / `probe.color`** only for this-crop / “new item” / side-by-side compare (hygiened provisional). Raw extract stays in `probe.extract_*` for debug. `appearance_outcome` is `keep` \| `rename` \| `ignore`. Not a closet tile until resolve. |
 | **Packshot / preview** | `hygienizedPackshotHints` → type + color hint | Face queue + preview run the same hygiene before Nano Banana. Create / ask→new enqueue prefers **D1** summary (hygiened at write); ask→same uses **candidate** D1 (never overwrites owner label). Logs `closet_appearance_reconciled` when renamed. |
 | **Identity / Vectorize** | Crop embeds + boxes | Hygiene is **display only** — does not change embeddings, match keys, or cosine. |
+
+### Ask sheet copy (Flutter)
+
+Pending payload already returns both sides — no new fields. Product copy:
+
+| UI line | Source | Why |
+|---------|--------|-----|
+| “Same as **X**?” | `candidate.label` (+ optional `candidate.color`) | Stable closet tile name; later wears must not rename the owner via this crop’s nickname. |
+| This-crop / “looks like a new …” / compare | `probe.label` / `probe.color` | Hygiened provisional for *this* photo only. |
+| Debug / calibration | `probe.extract_label` / `probe.extract_color` | Raw extract; never primary UI. |
+
+Lighting can still flip provisional probe words (e.g. warm sneakers); that must not change what “Same as” shows once the candidate exists.
+
+### Match vs display (lighting)
+
+Identity **match** and closet **display names** are different jobs. Do not treat a word flip on the tile as a false ask / miss.
+
+| Concern | What it uses | What “good” means |
+|---------|--------------|-------------------|
+| **Match** | DINOv3 crop embed + soft `color_distance` | Same physical garment → ask/create/link correctly across lighting |
+| **Display** | Hygiened `label` / `color` on D1 (and provisional `probe.*` for this crop) | Coarse, stable title the user can recognize — not an exact spectrophotometer reading |
+
+**First create wins.** Silent create / ask→new writes hygiened `label`+`color` once. Later wears (`ask→same`) keep the owner name; they do **not** quietly rewrite D1 from a brighter/dimmer crop. User rename remains the escape hatch.
+
+**Warm multi-tone footwear.** Phone photos of brown/orange/tan sneakers often land in the same mid-warm hue band (`h ≈ 20–45`) with different lightness. Without softening, dim vs bright first photos froze different words (`orange` vs `brown`) forever. Footwear hygiene collapses **saturated** warm crops to a **family** word (`brown` / light `tan`) — apparel still keeps vivid `orange`. **White sneakers under warm indoor cast** are different: mean crop HSL looks mid-warm but sat stays moderate — keep/prefer `white` (never rename white→brown). See `hslToPrimaryColorWord` / warm-cast-white + warm-family reconcile in `closet_appearance.ts`.
+
+**Not in scope — white-balance / global color balance before match.** Gray-World, CLAHE, or WB “to get the exact color” before DINOv3 is **rejected** as the fix for display names: phone outfit lighting is not recoverable that way, and balancing the whole image tends to hurt match more than it helps labels. Soften display words + candidate-first ask copy instead; leave match knobs alone unless a labeled replay proves otherwise.
+
+#### Smoke example — Christmas sneakers (lighting-label, not false ask)
+
+Trigger (pre-fix): `smoke_2026-11-26T14-01-45-892Z` on fixtures `20251225_*` — identity ask OK; risk was **dim-first create locking the wrong warm word**.  
+Verify (post warm-bucket, pre white-protect): `smoke_2026-11-26T18-32-26-237Z` — stable but **wrong** `brown sneakers` (shoes are white Pumas; warm cast).  
+Verify (white-protect): `smoke_2026-11-26T18-58-23-587Z` — create/ask **`white sneakers`**; tee stays `gray`; replay check via `identity:replay`.
+
+```bash
+# Bust extract cache after appearance/prompt changes; confirm create titles stay in one warm family
+npm run extract:smoke -- --reuse-extract --bust-extract-cache \
+  20251225_102733.jpg 20251225_102758.jpg
+npm run identity:replay -- --smoke tmp/extract_smoke/smoke_<id>.json
+```
+
+**Pass signals (display):** create titles for the pair share the same warm family (`brown`/`tan`, not orange↔brown flip). **Pass signals (identity):** ask still hits; replay ≥ 4/4. A lighting word difference on provisional probe copy alone is **not** a false ask.
+
+Plan: [`.cursor/plans/display_color_lighting_stability_a1b2c3d4.plan.md`](../.cursor/plans/display_color_lighting_stability_a1b2c3d4.plan.md).
 
 ### Hard rules
 
 1. **One hygiene entrypoint** — create, ask→new, and packshot type/color helpers share `closet_appearance` (packshot is a thin wrapper, not a parallel cleaner).
 2. **Ignore stays ignore** — extract sanitize + `closetCreateIgnoreReason` drop junk (tiny boxes, low confidence, hem-peek labels via `isJunkPeekExtractLabel`). Hygiene `outcome: 'ignore'` matches that family and **never** rescues those rows into D1 by renaming. `outcome: 'rename'` is only for **kept** items (taxonomy / color cleanup).
 3. **User rename** already edits `label` only; hygiene must not fight an explicit user rename on later wear links (`ask→same` uses candidate D1 appearance).
+4. **Match knobs ≠ display words** — do not “fix” warm lighting titles by changing `COLOR_DISTANCE` / ask floor or by WB before embed; see Match vs display above.
 
 ### Junk gate vs hygiene
 
@@ -92,7 +137,7 @@ Identity ask/create rates for this cycle are a separate bar (`docs/identity_ship
 | Silent create | Yes (`commit`) | `enqueueGarmentFacesForCreatedItems` prefers D1 summary; consumer re-hygienizes |
 | Ask → new | Yes (`resolveMatch`) | Prefers D1 summary after create |
 | Ask → same | No (owner label kept) | Candidate D1 label/color only |
-| Ask pending UI | No tile yet | `probe.label`/`color` are hygiened provisional (crop color via `json_extract`, not full probe vector) |
+| Ask pending UI | No tile yet | **Same as** → `candidate.label`/`color` (D1); this-crop / new framing → hygiened `probe.label`/`color` (crop HSL via `json_extract`, not full probe vector) |
 | Preview regenerate | Reads D1 | `hygienizedPackshotHints` on detail fields |
 
 Plan: [`.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md`](../.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md).

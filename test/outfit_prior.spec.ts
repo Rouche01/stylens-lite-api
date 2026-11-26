@@ -157,7 +157,7 @@ describe('OutfitIdentityProcessor outfit prior', () => {
 		});
 
 		expect(result?.items).toHaveLength(3);
-		// Ask responses use hygiened provisional display labels (color + type).
+		// Ask probe.* is hygiened provisional (new/compare); Same-as copy uses candidate D1.
 		expect(result?.items[0]).toMatchObject({
 			label: 'black jacket',
 			identity_status: 'ask',

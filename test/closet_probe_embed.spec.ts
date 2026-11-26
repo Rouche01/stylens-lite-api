@@ -207,7 +207,7 @@ describe('pending closet match client JSON', () => {
 		});
 	});
 
-	it('exposes hygiened provisional probe label/color for ask sheet', () => {
+	it('exposes hygiened provisional probe label/color for new/compare framing', () => {
 		const payload = pendingClosetMatchClientPayload(
 			{
 				id: 'match-2',
@@ -246,5 +246,61 @@ describe('pending closet match client JSON', () => {
 		expect(payload.probe.color.toLowerCase()).not.toBe('black');
 		expect(payload.probe.appearance_outcome).toBe('rename');
 		expect(payload.probe.label).toMatch(/baseball cap/i);
+	});
+
+	it('Same-as copy uses candidate D1 label/color, not this-crop provisional', () => {
+		const payload = pendingClosetMatchClientPayload(
+			{
+				id: 'match-3',
+				user_id: 'u1',
+				outfit_id: 'outfit-1',
+				candidate_closet_item_id: 'c-sneakers',
+				bounding_box: { x: 20, y: 10, width: 30, height: 20 },
+				confidence: 'high',
+				extract_snapshot: {
+					label: 'orange sneakers',
+					category: 'footwear',
+					subcategory: 'sneakers',
+					color: 'orange',
+					pattern: 'solid',
+					styleTags: [],
+				},
+				score: 0.8,
+				cosine: 0.92,
+				color_distance: 0.05,
+				band: 'ask',
+				status: 'pending',
+				created_at: 1,
+				resolved_at: null,
+				resolved_closet_item_id: null,
+				probe_embed: null,
+				probe_crop_color: { h: 32, s: 0.5, l: 0.51 },
+				outfit_image_key: 'users/u1/sneakers.jpg',
+				outfit_original_image_url: 'https://img/sneakers.jpg',
+			},
+			{
+				candidateDetails: {
+					id: 'c-sneakers',
+					user_id: 'u1',
+					label: 'brown sneakers',
+					category: 'footwear',
+					subcategory: 'sneakers',
+					color: 'brown',
+					pattern: 'solid',
+					style_tags: [],
+					image_key: 'users/u1/closet/c-sneakers.jpg',
+					original_image_url: null,
+					bounding_box: { x: 10, y: 10, width: 40, height: 40 },
+					created_at: 1,
+					updated_at: 1,
+				} as any,
+			}
+		);
+
+		expect(payload.candidate.label).toBe('brown sneakers');
+		expect(payload.candidate.color).toBe('brown');
+		// Probe may still describe this crop; Flutter must not use it for “Same as …?”.
+		expect(payload.probe.label).toBeTruthy();
+		expect(payload.candidate.label).not.toBe(payload.probe.extract_label);
 	});
 });
