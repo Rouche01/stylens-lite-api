@@ -34,6 +34,7 @@ function match(partial?: Partial<ClosetItemMatchWithOutfit>): ClosetItemMatchWit
 		resolved_at: null,
 		resolved_closet_item_id: null,
 		probe_embed: null,
+		probe_crop_color: null,
 		outfit_image_key: 'photos/outfit.jpg',
 		outfit_original_image_url: 'https://example.invalid/x',
 		...partial,

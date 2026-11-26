@@ -136,6 +136,7 @@ export function WithClosetMatches<TBase extends Ctor>(Base: TBase) {
 				resolved_at: null,
 				resolved_closet_item_id: null,
 				probe_embed: probeEmbed,
+				probe_crop_color: probeEmbed?.crop_color ?? null,
 			};
 		}
 

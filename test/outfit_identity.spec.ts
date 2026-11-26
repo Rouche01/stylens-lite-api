@@ -2155,6 +2155,7 @@ function createHarness(options: {
 			resolved_at: null,
 			resolved_closet_item_id: null,
 			probe_embed: params.probeEmbed ?? null,
+			probe_crop_color: params.probeEmbed?.crop_color ?? null,
 		};
 		this.matches.push(match);
 		return match;
@@ -2255,6 +2256,7 @@ function seedPendingMatch(closet: MemoryCloset): ClosetItemMatch {
 		resolved_at: null,
 		resolved_closet_item_id: null,
 		probe_embed: closetMatchProbeFromPrepared(PREPARED),
+		probe_crop_color: PREPARED.crop_color,
 	};
 	closet.matches.push(match);
 	return match;

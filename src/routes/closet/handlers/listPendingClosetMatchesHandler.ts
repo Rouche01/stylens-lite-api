@@ -21,7 +21,6 @@ const listPendingClosetMatchesHandler: RequestHandler<ApiRequest> = async (reque
 
 		const matches = await Promise.all(
 			pending.map(async (match) => {
-				const snapshot = match.extract_snapshot;
 				const probeOriginalUrl = await signClosetOriginalUrl(
 					match.outfit_image_key,
 					match.outfit_original_image_url
@@ -31,6 +30,8 @@ const listPendingClosetMatchesHandler: RequestHandler<ApiRequest> = async (reque
 					? await signClosetOriginalUrl(candidateDetails.image_key, candidateDetails.original_image_url)
 					: undefined;
 
+				// Hygienize once for isolate tint + payload (probe.label/color are provisional).
+				const draft = pendingClosetMatchClientPayload(match, { candidateDetails: null });
 				return pendingClosetMatchClientPayload(match, {
 					probeOriginalUrl,
 					probeIsolatedUrl:
@@ -42,8 +43,8 @@ const listPendingClosetMatchesHandler: RequestHandler<ApiRequest> = async (reque
 									boundingBox: match.bounding_box,
 									dimensions: { width: 1000, height: 1000 },
 									enhance,
-									color: snapshot.color,
-									subcategory: snapshot.subcategory,
+									color: draft.probe.color,
+									subcategory: draft.probe.subcategory,
 								})
 							: undefined,
 					candidateDetails,

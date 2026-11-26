@@ -43,9 +43,12 @@ describe('closet match probe_embed', () => {
 		).toBeNull();
 	});
 
-	it('list SELECT omits probe_embed; get SELECT includes it', () => {
-		expect(CLOSET_MATCH_LIST_COLUMNS).not.toMatch(/probe_embed/);
-		expect(CLOSET_MATCH_GET_COLUMNS).toMatch(/m\.probe_embed/);
+	it('list SELECT omits full probe_embed blob; get SELECT includes it', () => {
+		// List json_extracts crop_color only — never selects the vector column as m.probe_embed.
+		const listLines = CLOSET_MATCH_LIST_COLUMNS.split('\n').map((line) => line.trim());
+		expect(listLines.some((line) => line.startsWith('json_extract(m.probe_embed'))).toBe(true);
+		expect(listLines).not.toContain('m.probe_embed');
+		expect(CLOSET_MATCH_GET_COLUMNS).toMatch(/^\s*m\.probe_embed\s*$/m);
 	});
 });
 
@@ -177,6 +180,7 @@ describe('pending closet match client JSON', () => {
 					crop_color: null,
 					crop_blur_hash: null,
 				},
+				probe_crop_color: null,
 				outfit_image_key: 'users/u1/test.jpg',
 				outfit_original_image_url: 'https://img/test.jpg',
 			},
@@ -193,9 +197,54 @@ describe('pending closet match client JSON', () => {
 		expect(json).not.toContain('"vector"');
 		expect(payload.probe).toMatchObject({
 			label: 'olive shirt',
+			extract_label: 'olive shirt',
+			color: 'olive',
+			extract_color: 'olive',
+			appearance_outcome: 'keep',
 			category: 'top',
 			image_key: 'users/u1/test.jpg',
 			bounding_box: { x: 20, y: 15, width: 40, height: 35 },
 		});
+	});
+
+	it('exposes hygiened provisional probe label/color for ask sheet', () => {
+		const payload = pendingClosetMatchClientPayload(
+			{
+				id: 'match-2',
+				user_id: 'u1',
+				outfit_id: 'outfit-1',
+				candidate_closet_item_id: 'c1',
+				bounding_box: { x: 20, y: 10, width: 30, height: 20 },
+				confidence: 'high',
+				extract_snapshot: {
+					label: 'black baseball cap',
+					category: 'accessory',
+					subcategory: 'hat',
+					color: 'black',
+					pattern: 'solid',
+					styleTags: [],
+				},
+				score: 0.7,
+				cosine: 0.9,
+				color_distance: 0.1,
+				band: 'ask',
+				status: 'pending',
+				created_at: 1,
+				resolved_at: null,
+				resolved_closet_item_id: null,
+				probe_embed: null,
+				probe_crop_color: { h: 90, s: 0.32, l: 0.45 },
+				outfit_image_key: 'users/u1/cap.jpg',
+				outfit_original_image_url: 'https://img/cap.jpg',
+			},
+			{ candidateDetails: null }
+		);
+
+		expect(payload.probe.extract_label).toBe('black baseball cap');
+		expect(payload.probe.extract_color).toBe('black');
+		expect(payload.probe.label.toLowerCase()).not.toContain('black');
+		expect(payload.probe.color.toLowerCase()).not.toBe('black');
+		expect(payload.probe.appearance_outcome).toBe('rename');
+		expect(payload.probe.label).toMatch(/baseball cap/i);
 	});
 });

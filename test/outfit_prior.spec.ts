@@ -30,7 +30,8 @@ const PREPARED: PreparedClosetCrop = {
 	crop_width: 100,
 	crop_height: 100,
 	source_image_key: 'users/u1/test.jpg',
-	crop_color: { h: 40, s: 0.2, l: 0.4 },
+	// Near-black so extract color "black" does not get pixel-reconciled away in ask copy.
+	crop_color: { h: 0, s: 0.05, l: 0.15 },
 	crop_blur_hash: null,
 	vector: Array(1024).fill(0.1),
 };
@@ -119,6 +120,8 @@ describe('OutfitIdentityProcessor outfit prior', () => {
 			id: 'item:c-jacket',
 			closet_item_id: 'c-jacket',
 			d1_closet_item_id: 'c-jacket',
+			d1_label: 'jacket',
+			d1_subcategory: 'jacket',
 			identity_score: 0.9,
 			score: 0.98,
 		});
@@ -126,6 +129,8 @@ describe('OutfitIdentityProcessor outfit prior', () => {
 			id: 'item:c-jeans',
 			closet_item_id: 'c-jeans',
 			d1_closet_item_id: 'c-jeans',
+			d1_label: 'jeans',
+			d1_subcategory: 'jeans',
 			identity_score: 0.88,
 			score: 0.97,
 		});
@@ -133,7 +138,14 @@ describe('OutfitIdentityProcessor outfit prior', () => {
 			neighborByLabel: {
 				jacket: [jacket],
 				jeans: [jeans],
-				boots: [neighbor({ identity_score: 0.2, score: 0.7 })],
+				boots: [
+					neighbor({
+						identity_score: 0.2,
+						score: 0.7,
+						d1_subcategory: 'boots',
+						d1_label: 'boots',
+					}),
+				],
 			},
 		});
 		seedPriorOutfit(harness.closet);
@@ -145,18 +157,19 @@ describe('OutfitIdentityProcessor outfit prior', () => {
 		});
 
 		expect(result?.items).toHaveLength(3);
+		// Ask responses use hygiened provisional display labels (color + type).
 		expect(result?.items[0]).toMatchObject({
-			label: 'jacket',
+			label: 'black jacket',
 			identity_status: 'ask',
 			candidate_closet_item_id: 'c-jacket',
 		});
 		expect(result?.items[1]).toMatchObject({
-			label: 'jeans',
+			label: 'black jeans',
 			identity_status: 'ask',
 			candidate_closet_item_id: 'c-jeans',
 		});
 		expect(result?.items[2]).toMatchObject({
-			label: 'boots',
+			label: 'black boots',
 			identity_status: 'ask',
 			identity_reason: 'outfit_prior',
 			candidate_closet_item_id: 'c-boots',
@@ -179,7 +192,12 @@ function neighbor(overrides: Partial<QueryClosetCropMatch> = {}): QueryClosetCro
 	};
 }
 
-function clothing(label: string, category: string, subcategory: string) {
+function clothing(
+	label: string,
+	category: string,
+	subcategory: string,
+	bounding_box: { x: number; y: number; width: number; height: number }
+) {
 	return {
 		label,
 		category: category as never,
@@ -188,7 +206,7 @@ function clothing(label: string, category: string, subcategory: string) {
 		pattern: ClothingItemPattern.SOLID,
 		style_tags: [],
 		confidence: ExtractionConfidence.HIGH,
-		bounding_box: { x: 10, y: 10, width: 40, height: 40 },
+		bounding_box,
 	};
 }
 
@@ -234,9 +252,24 @@ function createPriorHarness(options: {
 	neighborByLabel: Record<string, QueryClosetCropMatch[]>;
 }) {
 	const items = [
-		clothing('jacket', ClothingItemCategory.OUTERWEAR, ClothingItemSubcategory.JACKET),
-		clothing('jeans', ClothingItemCategory.BOTTOM, ClothingItemSubcategory.JEANS),
-		clothing('boots', ClothingItemCategory.FOOTWEAR, ClothingItemSubcategory.BOOTS),
+		clothing('jacket', ClothingItemCategory.OUTERWEAR, ClothingItemSubcategory.JACKET, {
+			x: 10,
+			y: 10,
+			width: 40,
+			height: 35,
+		}),
+		clothing('jeans', ClothingItemCategory.BOTTOM, ClothingItemSubcategory.JEANS, {
+			x: 15,
+			y: 45,
+			width: 35,
+			height: 40,
+		}),
+		clothing('boots', ClothingItemCategory.FOOTWEAR, ClothingItemSubcategory.BOOTS, {
+			x: 20,
+			y: 80,
+			width: 25,
+			height: 15,
+		}),
 	];
 	const extraction = {
 		items,
@@ -414,6 +447,7 @@ class MemoryClosetPrior {
 			resolved_at: null,
 			resolved_closet_item_id: null,
 			probe_embed: params.probeEmbed,
+			probe_crop_color: params.probeEmbed?.crop_color ?? null,
 		};
 		this.matches.push(match);
 		return match;

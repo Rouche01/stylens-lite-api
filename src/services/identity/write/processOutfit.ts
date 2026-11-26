@@ -35,6 +35,7 @@ import { ClosetMatchResolvedError, IdentityBusyError } from './errors';
 import { commitNewItem } from './commit';
 import { closetCreateIgnoreReason } from './createGate';
 import { sanitizeExtractedItems } from '../../../utils/extract_box_hygiene';
+import { reconcileClosetAppearance } from '../../../utils/closet_appearance';
 import {
 	extractSnapshot,
 	extractionConfidence,
@@ -700,6 +701,13 @@ export class OutfitIdentityProcessor {
 			log.warn('closet_match_touch_ask_failed', { user_id: params.userId, match_id: matchId }, err);
 		}
 
+		const appearance = reconcileClosetAppearance({
+			label: params.item.label,
+			color: params.item.color,
+			category: params.item.category,
+			subcategory: params.item.subcategory,
+			cropColor: prepared.crop_color,
+		});
 		const askReason = decision.reason === 'outfit_prior' ? 'outfit_prior' : 'ask';
 		log.info('outfit_identity_ask', {
 			outfit_id: params.outfitId,
@@ -709,11 +717,27 @@ export class OutfitIdentityProcessor {
 			cosine: decision.cosine,
 			color_distance: decision.colorDistance,
 			identity_reason: askReason,
-			label: params.item.label,
+			label: appearance.label,
+			extract_label: params.item.label,
+			appearance_outcome: appearance.outcome,
 		});
+		if (appearance.reconciled) {
+			log.info('closet_appearance_reconciled', {
+				outfit_id: params.outfitId,
+				match_id: matchId,
+				extract_label: params.item.label,
+				extract_color: params.item.color,
+				label: appearance.label,
+				color: appearance.color,
+				appearance_outcome: appearance.outcome,
+				surface: 'ask_pending',
+			});
+		}
 		return withIdentityProbe(
 			{
 				...params.item,
+				label: appearance.label,
+				color: appearance.color,
 				closet_item_id: null,
 				is_new_closet_item: false,
 				identity_status: 'ask',

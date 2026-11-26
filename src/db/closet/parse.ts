@@ -6,7 +6,7 @@ import type {
 	ClosetMatchProbeEmbed,
 	Outfit,
 } from './types';
-import { parseClosetMatchProbeEmbed } from './types';
+import { parseClosetMatchProbeEmbed, parseProbeCropColorJson } from './types';
 
 export type ClosetItemMatchRow = {
 	id: string;
@@ -25,11 +25,14 @@ export type ClosetItemMatchRow = {
 	resolved_at: number | null;
 	resolved_closet_item_id: string | null;
 	probe_embed?: string | null;
+	/** From `json_extract(probe_embed, '$.crop_color')` on list/get — not the full vector. */
+	probe_crop_color_json?: string | ClosetMatchProbeColor | null;
 	outfit_image_key: string;
 	outfit_original_image_url: string;
 };
 
 export function parseMatchWithOutfit(row: ClosetItemMatchRow): ClosetItemMatchWithOutfit {
+	const probe_embed = parseClosetMatchProbeEmbed(row.probe_embed);
 	return {
 		id: row.id,
 		user_id: row.user_id,
@@ -46,7 +49,8 @@ export function parseMatchWithOutfit(row: ClosetItemMatchRow): ClosetItemMatchWi
 		created_at: row.created_at,
 		resolved_at: row.resolved_at,
 		resolved_closet_item_id: row.resolved_closet_item_id ?? null,
-		probe_embed: parseClosetMatchProbeEmbed(row.probe_embed),
+		probe_embed,
+		probe_crop_color: probe_embed?.crop_color ?? parseProbeCropColorJson(row.probe_crop_color_json),
 		outfit_image_key: row.outfit_image_key,
 		outfit_original_image_url: row.outfit_original_image_url,
 	};

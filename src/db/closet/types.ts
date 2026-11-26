@@ -100,6 +100,11 @@ export type ClosetItemMatch = {
 	resolved_closet_item_id: string | null;
 	/** Null on list pending (column not selected). Hydrated on getMatchWithOutfit. */
 	probe_embed: ClosetMatchProbeEmbed | null;
+	/**
+	 * Crop HSL for ask-sheet hygiene. List loads via `json_extract` (not the full probe vector).
+	 * Prefer this over parsing `probe_embed` on GET pending.
+	 */
+	probe_crop_color: ClosetMatchProbeColor | null;
 };
 
 export type ClosetItemMatchWithOutfit = ClosetItemMatch & {
@@ -137,7 +142,7 @@ export type ClosetIdentityProgressRow = {
 	last_settled_at: number | null;
 };
 
-/** Match columns for GET pending. Omits probe_embed (~10–20KB JSON). */
+/** Match columns for GET pending. Omits probe_embed vector (~10–20KB); keeps crop_color via json_extract. */
 export const CLOSET_MATCH_LIST_COLUMNS = `
 	m.id,
 	m.user_id,
@@ -153,7 +158,8 @@ export const CLOSET_MATCH_LIST_COLUMNS = `
 	m.status,
 	m.created_at,
 	m.resolved_at,
-	m.resolved_closet_item_id
+	m.resolved_closet_item_id,
+	json_extract(m.probe_embed, '$.crop_color') as probe_crop_color_json
 `;
 
 /** Resolve path: list columns plus the cached probe blob. */
@@ -259,13 +265,26 @@ export type OutfitLinkedItem = {
 	confidence: string;
 };
 
-function parseProbeColor(raw: ClosetMatchProbeEmbed['crop_color'] | unknown): ClosetMatchProbeColor | null {
+export function parseProbeColor(raw: ClosetMatchProbeEmbed['crop_color'] | unknown): ClosetMatchProbeColor | null {
 	if (raw == null || typeof raw !== 'object') return null;
 	const color = raw as Partial<ClosetMatchProbeColor>;
 	if (![color.h, color.s, color.l].every((value) => typeof value === 'number' && Number.isFinite(value))) {
 		return null;
 	}
 	return { h: color.h as number, s: color.s as number, l: color.l as number };
+}
+
+/** `json_extract` may return a JSON string or already-parsed object depending on the driver. */
+export function parseProbeCropColorJson(raw: string | ClosetMatchProbeColor | null | undefined): ClosetMatchProbeColor | null {
+	if (raw == null) return null;
+	if (typeof raw === 'object') return parseProbeColor(raw);
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	try {
+		return parseProbeColor(JSON.parse(trimmed) as unknown);
+	} catch {
+		return null;
+	}
 }
 
 function parseProbeBlurHash(raw: unknown): string | null {

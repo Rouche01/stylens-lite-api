@@ -292,6 +292,7 @@ function createRepairHarness(options: { visibleIds: string[]; staleProbe?: boole
 					crop_blur_hash: PREPARED.crop_blur_hash,
 				}
 			: closetMatchProbeFromPrepared(PREPARED),
+		probe_crop_color: PREPARED.crop_color,
 		outfit_image_key: 'users/u1/test.jpg',
 		outfit_original_image_url: 'https://img/test.jpg',
 	};

@@ -1,4 +1,8 @@
 import type { ClosetItemDetails, ClosetItemMatchWithOutfit } from '../../../db/closet';
+import {
+	hygienizeClosetAppearance,
+	type ClosetAppearanceOutcome,
+} from '../../../utils/closet_appearance';
 
 export type PendingClosetMatchClientPayload = {
 	id: string;
@@ -8,11 +12,18 @@ export type PendingClosetMatchClientPayload = {
 	color_distance: number | null;
 	created_at: number;
 	probe: {
+		/** Hygiened provisional display name — Flutter ask sheet should show this. */
 		label: string;
 		category: string;
 		subcategory: string;
+		/** Hygiened provisional color — Flutter ask sheet should show this. */
 		color: string;
 		pattern: string;
+		/** Raw extract label (debug / calibration); not primary UI copy. */
+		extract_label: string;
+		/** Raw extract color (debug / calibration). */
+		extract_color: string;
+		appearance_outcome: ClosetAppearanceOutcome;
 		image_key: string;
 		bounding_box: ClosetItemMatchWithOutfit['bounding_box'];
 		original_image_url?: string;
@@ -42,6 +53,14 @@ export function pendingClosetMatchClientPayload(
 	}
 ): PendingClosetMatchClientPayload {
 	const snapshot = match.extract_snapshot;
+	const appearance = hygienizeClosetAppearance({
+		label: snapshot.label,
+		color: snapshot.color,
+		category: snapshot.category,
+		subcategory: snapshot.subcategory,
+		cropColor: match.probe_crop_color ?? match.probe_embed?.crop_color ?? null,
+	});
+
 	return {
 		id: match.id,
 		outfit_id: match.outfit_id,
@@ -50,11 +69,14 @@ export function pendingClosetMatchClientPayload(
 		color_distance: match.color_distance,
 		created_at: match.created_at,
 		probe: {
-			label: snapshot.label,
+			label: appearance.label,
 			category: snapshot.category,
 			subcategory: snapshot.subcategory,
-			color: snapshot.color,
+			color: appearance.color,
 			pattern: snapshot.pattern,
+			extract_label: snapshot.label,
+			extract_color: snapshot.color,
+			appearance_outcome: appearance.outcome,
 			image_key: match.outfit_image_key,
 			bounding_box: match.bounding_box,
 			original_image_url: params.probeOriginalUrl,
@@ -62,10 +84,10 @@ export function pendingClosetMatchClientPayload(
 		},
 		candidate: {
 			closet_item_id: match.candidate_closet_item_id,
-			label: params.candidateDetails?.label ?? snapshot.label,
+			label: params.candidateDetails?.label ?? appearance.label,
 			category: params.candidateDetails?.category ?? snapshot.category,
 			subcategory: params.candidateDetails?.subcategory ?? snapshot.subcategory,
-			color: params.candidateDetails?.color ?? snapshot.color,
+			color: params.candidateDetails?.color ?? appearance.color,
 			bounding_box: params.candidateDetails?.bounding_box,
 			original_image_url: params.candidateOriginalUrl,
 			isolated_image_url: params.candidateIsolatedUrl,
