@@ -160,6 +160,7 @@ async function resolveNew(
 				label: appearance.label,
 				color: appearance.color,
 				appearance_outcome: appearance.outcome,
+				surface: 'resolve_new',
 			});
 		}
 	} catch (err) {
@@ -441,6 +442,7 @@ async function finishIncompleteResolvedNew(
 				label: appearance.label,
 				color: appearance.color,
 				appearance_outcome: appearance.outcome,
+				surface: 'resolve_new_resume',
 			});
 		}
 	} catch (err) {

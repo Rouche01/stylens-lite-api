@@ -11,7 +11,7 @@ import {
 	passesFaceQuality,
 	SegmentError,
 } from 'services/segmentation';
-import { packshotColorHint, packshotTypeLabel } from 'services/closet_face/packshotLabel';
+import { hygienizedPackshotHints } from 'services/closet_face/packshotLabel';
 import { ApiRequest } from 'types';
 import {
 	CLOSET_PREVIEW_CROP_WIDTH,
@@ -136,14 +136,27 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 						});
 					}
 				}
+				const packshotHints = hygienizedPackshotHints({
+					label: details.label,
+					color: details.color,
+					category: details.category,
+					subcategory: details.subcategory,
+				});
+				if (packshotHints.appearance.reconciled) {
+					request.log.info('closet_appearance_reconciled', {
+						closet_item_id: itemId,
+						extract_label: details.label,
+						extract_color: details.color,
+						label: packshotHints.appearance.label,
+						color: packshotHints.appearance.color,
+						appearance_outcome: packshotHints.appearance.outcome,
+						surface: 'preview_packshot',
+					});
+				}
 				packshot = await buildPackshotFace({
 					sourceUrl: face.url || (await signDownloadUrlForKey(wear.image_key)),
-					label: packshotTypeLabel({
-						label: details.label,
-						category: details.category,
-						subcategory: details.subcategory,
-					}),
-					color: packshotColorHint({ color: details.color, category: details.category }),
+					label: packshotHints.typeLabel,
+					color: packshotHints.colorHint,
 					meanLuma,
 					category: details.category,
 					subcategory: details.subcategory,

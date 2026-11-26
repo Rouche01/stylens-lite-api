@@ -6,6 +6,9 @@
 import {
 	appearanceColorHint,
 	closetTypePhrase,
+	hygienizeClosetAppearance,
+	type AppearanceColorSignature,
+	type ClosetAppearance,
 } from '../../utils/closet_appearance';
 
 /**
@@ -32,4 +35,40 @@ export function packshotColorHint(options: {
 	category?: string | null;
 }): string | null {
 	return appearanceColorHint(options);
+}
+
+/**
+ * Hygienize then derive packshot type/color hints — shared by face queue + preview.
+ * Prefer D1 (or already-hygiened create payload) as `label`/`color` inputs.
+ */
+export function hygienizedPackshotHints(options: {
+	label: string;
+	color?: string | null;
+	category?: string | null;
+	subcategory?: string | null;
+	cropColor?: AppearanceColorSignature | null;
+}): {
+	appearance: ClosetAppearance;
+	typeLabel: string;
+	colorHint: string | null;
+} {
+	const appearance = hygienizeClosetAppearance({
+		label: options.label,
+		color: options.color ?? '',
+		category: options.category,
+		subcategory: options.subcategory,
+		cropColor: options.cropColor,
+	});
+	return {
+		appearance,
+		typeLabel: packshotTypeLabel({
+			label: appearance.typeLabel,
+			category: options.category,
+			subcategory: options.subcategory,
+		}),
+		colorHint: packshotColorHint({
+			color: appearance.color,
+			category: options.category,
+		}),
+	};
 }

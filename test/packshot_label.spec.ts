@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { packshotColorHint, packshotTypeLabel } from '../src/services/closet_face';
+import {
+	hygienizedPackshotHints,
+	packshotColorHint,
+	packshotTypeLabel,
+} from '../src/services/closet_face';
 import { closetTypePhrase } from '../src/utils/closet_appearance';
 
 describe('packshotTypeLabel', () => {
@@ -91,5 +95,32 @@ describe('packshotColorHint', () => {
 
 	it('keeps apparel color hints', () => {
 		expect(packshotColorHint({ color: 'navy', category: 'outerwear' })).toBe('navy');
+	});
+});
+
+describe('hygienizedPackshotHints', () => {
+	it('type-only + no accessory color for olive-as-black cap', () => {
+		const hints = hygienizedPackshotHints({
+			label: 'black baseball cap',
+			color: 'black',
+			category: 'accessory',
+			subcategory: 'hat',
+			cropColor: { h: 90, s: 0.32, l: 0.45 },
+		});
+		expect(hints.typeLabel).toBe('baseball cap');
+		expect(hints.colorHint).toBeNull();
+		expect(hints.appearance.color.toLowerCase()).not.toBe('black');
+		expect(hints.appearance.outcome).toBe('rename');
+	});
+
+	it('keeps footwear subcategory for packshot type', () => {
+		const hints = hygienizedPackshotHints({
+			label: 'black boots',
+			color: 'black',
+			category: 'footwear',
+			subcategory: 'sneakers',
+		});
+		expect(hints.typeLabel).toBe('sneakers');
+		expect(hints.colorHint).toBe('black');
 	});
 });

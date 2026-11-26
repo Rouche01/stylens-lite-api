@@ -122,7 +122,20 @@ async function commitCreatedItem(
 			label: appearance.label,
 			extract_label: params.item.label,
 			appearance_reconciled: appearance.reconciled,
+			appearance_outcome: appearance.outcome,
 		});
+		if (appearance.reconciled) {
+			deps.log.info('closet_appearance_reconciled', {
+				outfit_id: params.outfitId,
+				closet_item_id: closetItem.id,
+				extract_label: params.item.label,
+				extract_color: params.item.color,
+				label: appearance.label,
+				color: appearance.color,
+				appearance_outcome: appearance.outcome,
+				surface: 'create',
+			});
+		}
 		return withIdentityProbe(
 			{
 				...params.item,

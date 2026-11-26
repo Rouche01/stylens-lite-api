@@ -37,7 +37,7 @@ Extract `label` + `color` are a **proposal**, not the closet title. At create / 
 |----------|--------|-------|
 | **Flutter list / detail** | `label`, `color` (+ `category` / `subcategory`) | Show D1 `label` as the tile/title name. Optional color chip may use `color`. Do **not** re-parse raw extract or invent a second display name. |
 | **Flutter ask sheet** | Pending match still carries extract snapshot today | Prefer hygiened provisional (extract + crop probe) when available; until wired, treat ask copy as doc debt — see label-hygiene plan `ask-pending-copy`. |
-| **Packshot / preview** | Type via `packshotTypeLabel` → `closetTypePhrase` (footwear subtype map); color via D1/`packshotColorHint` | Type-only into Nano Banana “photo of only this …”. Accessories omit color hints (pixels win). Job enqueue prefers D1 summary after create. |
+| **Packshot / preview** | `hygienizedPackshotHints` → type + color hint | Face queue + preview run the same hygiene before Nano Banana. Create / ask→new enqueue prefers **D1** summary (hygiened at write); ask→same uses **candidate** D1 (never overwrites owner label). Logs `closet_appearance_reconciled` when renamed. |
 | **Identity / Vectorize** | Crop embeds + boxes | Hygiene is **display only** — does not change embeddings, match keys, or cosine. |
 
 ### Hard rules
@@ -63,6 +63,15 @@ After changing that prompt or schema, bust the smoke extract cache so Claude re-
 ```bash
 npm run extract:smoke -- --reuse-extract --bust-extract-cache
 ```
+
+### Write / packshot surfaces
+
+| Surface | Hygiened D1? | Packshot job payload |
+|---------|--------------|----------------------|
+| Silent create | Yes (`commit`) | `enqueueGarmentFacesForCreatedItems` prefers D1 summary; consumer re-hygienizes |
+| Ask → new | Yes (`resolveMatch`) | Prefers D1 summary after create |
+| Ask → same | No (owner label kept) | Candidate D1 label/color only |
+| Preview regenerate | Reads D1 | `hygienizedPackshotHints` on detail fields |
 
 Plan: [`.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md`](../.cursor/plans/closet_label_hygiene_a1b2c3d4.plan.md).
 

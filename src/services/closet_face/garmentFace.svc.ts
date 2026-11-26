@@ -13,7 +13,7 @@ import { faceSourceFromKeys } from '../../utils/closet_face';
 import { Logger } from '../../utils/logger.utils';
 import { signDownloadUrlForKey } from '../../utils/assets.utils';
 import { resolvePackshotStudioBackground } from '../../utils/packshot_background';
-import { packshotColorHint, packshotTypeLabel } from './packshotLabel';
+import { hygienizedPackshotHints } from './packshotLabel';
 import { buildFootwearStudioCard } from './studioFaceCard';
 
 export type GarmentFaceJobType = 'cutout' | 'packshot';
@@ -225,14 +225,24 @@ export class GarmentFaceService {
 						images: this.env.IMAGES,
 					})
 				: null;
-		const studioBg = resolvePackshotStudioBackground({ color: job.color, meanLuma });
-
-		const typeLabel = packshotTypeLabel({
+		const { typeLabel, colorHint, appearance } = hygienizedPackshotHints({
 			label: job.label,
+			color: job.color,
 			category: job.category,
 			subcategory: job.subcategory,
 		});
-		const colorHint = packshotColorHint({ color: job.color, category: job.category });
+		const studioBg = resolvePackshotStudioBackground({ color: appearance.color, meanLuma });
+		if (appearance.reconciled) {
+			log.info('closet_appearance_reconciled', {
+				closet_item_id: job.closetItemId,
+				extract_label: job.label,
+				extract_color: job.color,
+				label: appearance.label,
+				color: appearance.color,
+				appearance_outcome: appearance.outcome,
+				surface: 'packshot',
+			});
+		}
 		const sourceUrl = await signDownloadUrlForKey(sourceKey);
 		const packshot = await falNanoBananaFlatlay({
 			apiKey: this.env.FAL_KEY,
@@ -279,12 +289,23 @@ export class GarmentFaceService {
 	private async processFootwearStudioCard(job: GarmentFaceJob, log: Logger): Promise<void> {
 		const existing = await this.closet().getClosetItemFace(job.userId, job.closetItemId);
 		const cutoutKey = existing?.cutout_image_key?.trim() || '';
-		const typeLabel = packshotTypeLabel({
+		const { typeLabel, colorHint, appearance } = hygienizedPackshotHints({
 			label: job.label,
+			color: job.color,
 			category: job.category,
 			subcategory: job.subcategory,
 		});
-		const colorHint = packshotColorHint({ color: job.color, category: job.category });
+		if (appearance.reconciled) {
+			log.info('closet_appearance_reconciled', {
+				closet_item_id: job.closetItemId,
+				extract_label: job.label,
+				extract_color: job.color,
+				label: appearance.label,
+				color: appearance.color,
+				appearance_outcome: appearance.outcome,
+				surface: 'footwear_studio',
+			});
+		}
 
 		const loadPaddedCrop = async () => {
 			return createCutoutService(this.env, log).cropFaceJpegFromR2({
@@ -357,7 +378,7 @@ export class GarmentFaceService {
 					return;
 				}
 				const studioBg = resolvePackshotStudioBackground({
-					color: job.color,
+					color: appearance.color,
 					meanLuma: trustedCutoutMeanLuma,
 				});
 				log.info('garment_face_packshot_stored', {
@@ -448,7 +469,7 @@ export class GarmentFaceService {
 			imageBytes,
 			source,
 			contentType,
-			color: job.color,
+			color: appearance.color,
 			meanLuma,
 		});
 		const flatlayKey = `cutouts/faces/${job.closetItemId}/flatlay-${crypto.randomUUID()}.jpg`;
@@ -603,6 +624,7 @@ export async function enqueueGarmentFacesForCreatedItems(
 	});
 	if (plan === 'none') return;
 
+	const closet = createClosetDB(env.GOSTYLENS_DB);
 	for (const item of params.items) {
 		if (
 			item.identity_status !== 'created' ||
@@ -613,15 +635,17 @@ export async function enqueueGarmentFacesForCreatedItems(
 		) {
 			continue;
 		}
+		// Prefer D1 appearance (hygiened at create) over the in-memory extract copy.
+		const summary = await closet.getClosetItemSummary(item.closet_item_id);
 		const faceJob: Omit<GarmentFaceJob, 'type'> = {
 			userId: params.userId,
 			closetItemId: item.closet_item_id,
 			imageKey: params.imageKey,
 			sourceImageKey: params.imageKey,
-			label: item.label,
-			color: item.color,
-			category: item.category,
-			subcategory: item.subcategory,
+			label: summary?.label || item.label,
+			color: summary?.color ?? item.color,
+			category: summary?.category || item.category,
+			subcategory: summary?.subcategory || item.subcategory,
 			boundingBox: item.bounding_box,
 		};
 
