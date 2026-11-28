@@ -1,13 +1,14 @@
 import { ClaudeContentBlock, ClaudeImageBlock, ClaudeLLMInput, ClaudeLLMResponse, ClaudeMessage, ClaudeSystemPrompt, LLMProviderOutputContent, MessageEntry } from '../../../utils/types';
 import { fetchImageAsBase64, regenerateSignedUrl } from '../../../utils/assets.utils';
-import { ILLMProvider } from './base.provider';
+import { ILLMProvider, type LLMProviderIngestOpts } from './base.provider';
 import { handleSSEStream } from '../../../utils/llm_stream.utils';
 
 export class ClaudeProvider implements ILLMProvider {
 	constructor(
 		private endpoint: string,
 		private apiKey: string,
-		private model: string
+		private model: string,
+		private ingest?: LLMProviderIngestOpts
 	) { }
 
 	private async processImage(imgUrl: string, imageFormat: 'url' | 'base64'): Promise<ClaudeImageBlock> {
@@ -127,6 +128,12 @@ export class ClaudeProvider implements ILLMProvider {
 
 
 		const data: ClaudeLLMResponse = await response.json();
+		this.ingest?.tokenledger?.ingestFromResponse({
+			adapter: 'anthropic',
+			response: data,
+			agent: this.ingest.agent,
+			feature: this.ingest.feature,
+		});
 		return data.content || [];
 	}
 

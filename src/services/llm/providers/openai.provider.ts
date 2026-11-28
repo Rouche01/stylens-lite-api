@@ -1,13 +1,14 @@
 import { LLMProviderInput, LLMProviderOutputContent, MessageEntry, OpenAIContentBlock, OpenAILLMInput, OpenAILLMResponse, OpenAIMessage } from '../../../utils/types';
 import { fetchImageAsBase64, regenerateSignedUrl } from '../../../utils/assets.utils';
-import { ILLMProvider } from './base.provider';
+import { ILLMProvider, type LLMProviderIngestOpts } from './base.provider';
 import { handleSSEStream } from '../../../utils/llm_stream.utils';
 
 export class OpenAIProvider implements ILLMProvider {
 	constructor(
 		private endpoint: string,
 		private apiKey: string,
-		private model: string
+		private model: string,
+		private ingest?: LLMProviderIngestOpts
 	) { }
 
 	private async processImage(imgUrl: string, imageFormat: 'url' | 'base64'): Promise<OpenAIContentBlock> {
@@ -113,6 +114,12 @@ export class OpenAIProvider implements ILLMProvider {
 		}
 
 		const data: OpenAILLMResponse = await response.json();
+		this.ingest?.tokenledger?.ingestFromResponse({
+			adapter: 'openai',
+			response: data,
+			agent: this.ingest.agent,
+			feature: this.ingest.feature,
+		});
 
 		// Get all outputs with message type, extract their content arrays, and flatten
 		return data.output?.filter((item) => item.type === 'message')?.flatMap((messageOutput) => messageOutput.content || []) || [];

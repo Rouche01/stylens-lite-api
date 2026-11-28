@@ -1,4 +1,12 @@
 import { LLMProviderInput, LLMProviderOutputContent, MessageEntry } from '../../../utils/types';
+import type { TokenledgerService } from '../../tokenledger.svc';
+
+/** Optional call-site spend ingest (Tokenledger). Soft-no-op when unset. */
+export type LLMProviderIngestOpts = {
+	tokenledger?: TokenledgerService | null;
+	agent?: string;
+	feature?: string;
+};
 
 export interface ILLMProvider {
 	prepareMessagesForLLM(messages: MessageEntry[], imageFormat?: 'url' | 'base64'): Promise<LLMProviderInput>;
