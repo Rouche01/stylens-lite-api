@@ -15,6 +15,7 @@ declare namespace Cloudflare {
 		CLOSET_GARMENT_FACE_QUEUE: Queue;
 		GARMENT_FACE_CUTOUT_ENABLED?: string;
 		GARMENT_FACE_PACKSHOT_ENABLED?: string;
+		PACKSHOT_FOOTWEAR_GENERATIVE?: string;
 		IMAGES: ImagesBinding;
 		ENV_NAME: "staging";
 		OPENAI_MODEL_ENDPOINT_URL: string;
@@ -80,6 +81,7 @@ declare namespace Cloudflare {
 		CLOSET_GARMENT_FACE_QUEUE: Queue;
 		GARMENT_FACE_CUTOUT_ENABLED?: string;
 		GARMENT_FACE_PACKSHOT_ENABLED?: string;
+		PACKSHOT_FOOTWEAR_GENERATIVE?: string;
 		IMAGES: ImagesBinding;
 		ENV_NAME: "production";
 		OPENAI_MODEL_ENDPOINT_URL: string;
@@ -145,6 +147,7 @@ declare namespace Cloudflare {
 		CLOSET_GARMENT_FACE_QUEUE: Queue;
 		GARMENT_FACE_CUTOUT_ENABLED?: string;
 		GARMENT_FACE_PACKSHOT_ENABLED?: string;
+		PACKSHOT_FOOTWEAR_GENERATIVE?: string;
 		IMAGES: ImagesBinding;
 		ENV_NAME: "staging" | "production" | "dev";
 		OPENAI_MODEL_ENDPOINT_URL: string;
@@ -205,6 +208,7 @@ declare namespace Cloudflare {
 		CLOSET_APPEARANCE_BACKFILL_ENABLED?: string;
 		GARMENT_FACE_CUTOUT_ENABLED?: string;
 		GARMENT_FACE_PACKSHOT_ENABLED?: string;
+		PACKSHOT_FOOTWEAR_GENERATIVE?: string;
 		CLOSET_ITEMS?: VectorizeIndex;
 		AI?: Ai;
 		CLOSET_EMBED_PROVIDER?: "dinov3";

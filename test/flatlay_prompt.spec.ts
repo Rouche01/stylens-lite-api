@@ -7,6 +7,7 @@ describe('flatlayPromptForGarment', () => {
 		expect(prompt).toContain('black baseball cap');
 		expect(prompt).toContain('reference image is the source of truth');
 		expect(prompt).toContain('never recolor to match the name');
+		expect(prompt).toContain('Do not invent logos, embroidery, graphics');
 		expect(prompt).toContain('Extract color hint "sage green"');
 		expect(prompt).toContain('prefer the pixels');
 	});
@@ -67,6 +68,18 @@ describe('flatlayPromptForGarment', () => {
 		expect(prompt).toContain('accessory (cap)');
 		expect(prompt).toContain('never repaint the item to match a color word');
 		expect(prompt).toContain('logo or embroidery');
+		expect(prompt).toContain('pixel-faithful');
+	});
+
+	it('adds bottoms no-invent rules for jeans', () => {
+		const prompt = flatlayPromptForGarment({
+			label: 'jeans',
+			color: 'light-blue',
+			category: 'bottom',
+			subcategory: 'jeans',
+		});
+		expect(prompt).toContain('bottom (jeans)');
+		expect(prompt).toContain('Do not invent logos, wing graphics');
 	});
 
 	it('flatlayPromptForLabel remains a thin wrapper', () => {

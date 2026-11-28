@@ -25,6 +25,7 @@ export {
 	packshotRequiresTrustedCutout,
 	passesFaceQuality,
 	passesFootwearStudioCutout,
+	packshotRenderPolicy,
 	usesGenerativePackshot,
 	type FaceQualityMetrics,
 	type FaceQualityThresholds,

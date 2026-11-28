@@ -114,12 +114,29 @@ export function isFootwearCategory(category?: string | null): boolean {
 }
 
 /**
+ * Per-category packshot render policy (hybrid routing).
+ * - apparel / accessory → generative (`fal-ai/nano-banana/edit`)
+ * - footwear → studio letterbox (real pixels); generative only if explicitly opted in
+ */
+export type PackshotRenderPolicy = 'generative' | 'studio';
+
+export function packshotRenderPolicy(
+	category?: string | null,
+	options?: { footwearGenerative?: boolean }
+): PackshotRenderPolicy {
+	if (isFootwearCategory(category)) {
+		return options?.footwearGenerative ? 'generative' : 'studio';
+	}
+	return 'generative';
+}
+
+/**
  * Category-level enqueue routing: footwear stays on the footwear packshot path
- * (generative only when a studio-trusted cutout exists; else studio card).
+ * (studio letterbox by default; optional Nano Banana only if `PACKSHOT_FOOTWEAR_GENERATIVE`).
  * Apparel / accessories always use generative packshot.
  */
 export function usesGenerativePackshot(category?: string | null): boolean {
-	return !isFootwearCategory(category);
+	return packshotRenderPolicy(category) === 'generative';
 }
 
 /**

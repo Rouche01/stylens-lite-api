@@ -36,7 +36,7 @@ export function faceSourceFromKeys(params: {
 
 /**
  * Trusted packshot ready for packshot-only browse (`flatlay_image_key` set).
- * Footwear may set flatlay via Nano Banana (studio-trusted cutout) or studio crop card.
+ * Footwear sets flatlay via studio crop/cutout card (Nano Banana only if PACKSHOT_FOOTWEAR_GENERATIVE).
  */
 export function isClosetPackshotReady(item: { flatlay_image_key?: string | null }): boolean {
 	return Boolean(item.flatlay_image_key?.trim());

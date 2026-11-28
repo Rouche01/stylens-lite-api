@@ -199,10 +199,17 @@ Identity / Vectorize **always** use real padded crops. Cutout and packshot are p
 
 - Queue: `CLOSET_GARMENT_FACE_QUEUE` — jobs `type: cutout | packshot` (`src/services/closet_face/garmentFace.svc.ts`).  
 - Cutout: gated SAM + BiRefNet (stricter thresholds for **footwear**); reject → keep crop face.  
-- Packshot: Nano Banana flat-lay; prefers stored cutout when present, else **padded crop** (never the full outfit photo).  
-- **Footwear:** Nano Banana only when a **studio-trusted cutout** exists (`passesFootwearStudioCutout`); else letterbox padded crop to a studio card (`flatlay_image_key`). Generative failure falls back to studio pad from the trusted cutout. Packshot type label prefers subcategory (e.g. `sneakers` not free-text `boots`).  
-- **Apparel:** generative packshot; may use cutout or padded crop.  
+- Packshot: **active provider** `fal-ai/nano-banana/edit` via `FAL_MODELS.packshot` / `falNanoBananaFlatlay` (hardened reference-lock prompts). Prefers stored cutout when present, else **padded crop** (never the full outfit photo).  
+- **Hybrid routing** (`packshotRenderPolicy`):  
+
+| Category | Policy | Notes |
+|----------|--------|-------|
+| Apparel / accessory | **generative** (Nano Banana) | No-invent + category prompt packs; accessories omit color hint |
+| Footwear | **studio** letterbox | Trusted cutout when `passesFootwearStudioCutout`, else padded crop. `PACKSHOT_FOOTWEAR_GENERATIVE=true` opts into Nano Banana (off by default) |
+
+- Packshot type label prefers subcategory (e.g. `sneakers` not free-text `boots`).  
 - **Backdrop (≤2 swatches):** dark garments → soft mint `#E8F0EE`; light garments → soft charcoal `#6B736E` (`resolvePackshotStudioBackground`). Solid seamless only — no floor/wall seam or fabric texture. Used in Nano Banana prompts and footwear studio pad.  
+- **Bake-off / cost:** rubric [`docs/packshot_bakeoff_rubric.md`](./packshot_bakeoff_rubric.md); baseline + jeans re-judge in `tmp/packshot_bakeoff/`. Hardening beat baseline invent failures → **no model swap**. Prod gate: packshot p95 ≲ 12s, ~$0.04/generative tile (+ cutout stack); footwear studio adds $0 Fal packshot; keep `GARMENT_FACE_PACKSHOT_ENABLED` local/eval until signed off; queue stays async (no sync wait on extract).  
 - List/detail: `isolated_image_url` prefers flatlay > cutout > crop; expose `crop_image_url` + `face_source` + `packshot_ready`.  
 - Judge (eval only): `GET /closet/eval/faces?userId=<EVAL_USER_ID>&admin_key=…` — crop | stored cutout | stored packshot gallery (`&format=json` for tooling). Eval UI **Faces** tab proxies via `/api/closet-faces`.  
 - Quality plan: [`.cursor/plans/closet_garment_face_quality_b7e4c901.plan.md`](../.cursor/plans/closet_garment_face_quality_b7e4c901.plan.md).

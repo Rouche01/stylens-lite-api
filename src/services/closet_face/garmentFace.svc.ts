@@ -6,6 +6,7 @@ import {
 	falNanoBananaFlatlay,
 	opaqueMeanLumaForPackshotBg,
 	passesFaceQuality,
+	packshotRenderPolicy,
 	passesFootwearStudioCutout,
 	usesGenerativePackshot,
 } from '../segmentation';
@@ -282,9 +283,9 @@ export class GarmentFaceService {
 	}
 
 	/**
-	 * Footwear browse face:
-	 * - Trusted studio cutout → try Nano Banana (same as apparel); fall back to studio pad on failure.
-	 * - Untrusted / missing cutout → letterbox padded crop (never generative).
+	 * Footwear browse face — studio letterbox by default (real pixels).
+	 * Opt-in generative: `PACKSHOT_FOOTWEAR_GENERATIVE=true` + studio-trusted cutout
+	 * (baseline bake-off: generative invents wrong shoes; keep off unless bake-off asks).
 	 */
 	private async processFootwearStudioCard(job: GarmentFaceJob, log: Logger): Promise<void> {
 		const existing = await this.closet().getClosetItemFace(job.userId, job.closetItemId);
@@ -351,7 +352,9 @@ export class GarmentFaceService {
 			}
 		}
 
-		if (trustedCutoutKey) {
+		const footwearGenerative = envFlagTrue(this.env.PACKSHOT_FOOTWEAR_GENERATIVE);
+		const footwearPolicy = packshotRenderPolicy(job.category, { footwearGenerative });
+		if (trustedCutoutKey && footwearPolicy === 'generative') {
 			try {
 				const sourceUrl = await signDownloadUrlForKey(trustedCutoutKey);
 				const packshot = await falNanoBananaFlatlay({
@@ -404,6 +407,11 @@ export class GarmentFaceService {
 				});
 				// Fall through to studio pad from the trusted cutout.
 			}
+		} else if (trustedCutoutKey && !footwearGenerative) {
+			log.info('garment_face_footwear_studio_skip_generative', {
+				cutout_image_key: trustedCutoutKey,
+				reason: 'PACKSHOT_FOOTWEAR_GENERATIVE_off',
+			});
 		}
 
 		let imageBytes: ArrayBuffer;
@@ -418,7 +426,7 @@ export class GarmentFaceService {
 			contentType = trustedCutoutContentType || 'image/png';
 			log.info('garment_face_footwear_studio_using_cutout', {
 				cutout_image_key: trustedCutoutKey,
-				after_generative_fallback: true,
+				after_generative_fallback: footwearGenerative,
 			});
 		} else if (trustedCutoutKey) {
 			const obj = await this.env.OUTFIT_PHOTOS_BUCKET.get(trustedCutoutKey);
@@ -446,7 +454,7 @@ export class GarmentFaceService {
 					}));
 				log.info('garment_face_footwear_studio_using_cutout', {
 					cutout_image_key: trustedCutoutKey,
-					after_generative_fallback: true,
+					after_generative_fallback: footwearGenerative,
 				});
 			}
 		} else {

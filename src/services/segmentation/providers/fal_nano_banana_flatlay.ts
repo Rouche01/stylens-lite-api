@@ -87,7 +87,22 @@ function categoryGuidance(category?: string | null, subcategory?: string | null)
 	if (cat === 'accessory') {
 		return [
 			`This is an accessory (${kind}). Preserve the exact silhouette, brim/strap/hardware, and any logo or embroidery from the reference.`,
+			'Keep logos and embroidery pixel-faithful: same mark, placement, and stitch color — do not invent, enlarge, or stylize branding.',
 			'Match the visible fabric color in the reference image — never repaint the item to match a color word in the name.',
+		];
+	}
+
+	if (cat === 'bottom' || sub === 'jeans' || sub === 'pants' || sub === 'shorts' || sub === 'skirt') {
+		return [
+			`This is a bottom (${kind}). Preserve the exact wash, fade pattern, rips, and stitching from the reference.`,
+			'Do not invent logos, wing graphics, brand marks, embroidery, badges, or prints that are not clearly visible in the reference.',
+		];
+	}
+
+	if (cat === 'top' || cat === 'outerwear' || cat === 'full-body') {
+		return [
+			`This is apparel (${kind}). Preserve seams, pockets, closures, and any print or logo exactly as in the reference.`,
+			'Do not invent logos, graphics, or hardware that are not clearly visible in the reference.',
 		];
 	}
 
@@ -105,6 +120,7 @@ export function flatlayPromptForGarment(options: FlatlayPromptOptions): string {
 		`Create a clean e-commerce catalog flat-lay product photo of only this ${piece}.`,
 		'The reference image is the source of truth for appearance: preserve the exact colors, pattern, print, fabric texture, logos, and distinctive details as seen in the image.',
 		'The garment name is only a type hint. If any word in the name (including a color word) conflicts with what you see, follow the reference image — never recolor to match the name.',
+		'Do not invent logos, embroidery, graphics, pockets, straps, or hardware that are not clearly visible in the reference. If a detail is unclear or occluded, omit it rather than guessing.',
 	];
 	if (colorHint) {
 		parts.push(

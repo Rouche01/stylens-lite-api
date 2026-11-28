@@ -100,6 +100,8 @@ FAL_KEY=
 # GARMENT_FACE_CUTOUT_ENABLED=true
 # Generative packshot for new tiles (create + ask→new) and ask→same → flatlay_image_key. Off by default (Fal $).
 # GARMENT_FACE_PACKSHOT_ENABLED=true
+# Opt-in only — footwear stays studio letterbox unless this is true (trusted cutout required).
+# PACKSHOT_FOOTWEAR_GENERATIVE=true
 
 # Closet identity visual embed. Default is Replicate DINOv3 (instance/appearance, 1024-d).
 # Hugging Face hf-inference does not host DINOv2. CLIP/Jina collapsed different jackets (~0.85).

@@ -4,6 +4,7 @@ import {
 	evaluateFaceRgba,
 	faceCutoutPad,
 	facePrefersSam3First,
+	packshotRenderPolicy,
 	packshotRequiresTrustedCutout,
 	passesFaceQuality,
 	passesFootwearStudioCutout,
@@ -102,11 +103,18 @@ describe('evaluateFaceRgba / passesFaceQuality', () => {
 		expect(footwear.reason).toMatch(/mask_score/);
 	});
 
-	it('routes footwear off the apparel generative enqueue path (trusted-cutout generative is in-path)', () => {
+	it('routes footwear off the apparel generative enqueue path (studio card; generative opt-in via env)', () => {
 		expect(usesGenerativePackshot('footwear')).toBe(false);
 		expect(usesGenerativePackshot('top')).toBe(true);
 		expect(packshotRequiresTrustedCutout('footwear')).toBe(false);
 		expect(packshotRequiresTrustedCutout('top')).toBe(false);
+	});
+
+	it('packshotRenderPolicy encodes hybrid routing', () => {
+		expect(packshotRenderPolicy('top')).toBe('generative');
+		expect(packshotRenderPolicy('accessory')).toBe('generative');
+		expect(packshotRenderPolicy('footwear')).toBe('studio');
+		expect(packshotRenderPolicy('footwear', { footwearGenerative: true })).toBe('generative');
 	});
 
 	it('rejects holey footwear mattes for studio prefer-cutout even if store gate might pass', () => {
