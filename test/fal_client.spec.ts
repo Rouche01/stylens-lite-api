@@ -9,6 +9,10 @@ import {
 import { falBirefnetMatte } from '../src/services/segmentation/providers/fal_birefnet';
 import { SegmentError } from '../src/services/segmentation/providers/base.provider';
 import { shouldExportLogToPostHog } from '../src/utils/logger.utils';
+import type { TokenledgerService } from '../src/services/tokenledger.svc';
+
+/** Keep existing HTTP tests free of Tokenledger side effects. */
+const noLedger = { tokenledger: null as null };
 
 const ENDPOINT = FAL_MODELS.segmentSam2.endpoint;
 
@@ -72,6 +76,7 @@ describe('falPostJson', () => {
 			model: 'fal-ai/sam2/image',
 			useCase: 'segment',
 			body: { image_url: 'https://example.com/in.jpg' },
+			...noLedger,
 		});
 
 		expect(result.status).toBe(200);
@@ -104,6 +109,7 @@ describe('falPostJson', () => {
 				endpoint: ENDPOINT,
 				useCase: 'segment',
 				body: {},
+				...noLedger,
 			})
 		).rejects.toMatchObject({
 			name: 'FalHttpError',
@@ -117,6 +123,7 @@ describe('falPostJson', () => {
 				endpoint: ENDPOINT,
 				useCase: 'segment',
 				body: {},
+				...noLedger,
 			});
 		} catch (err) {
 			expect(err).toBeInstanceOf(FalHttpError);
@@ -155,11 +162,49 @@ describe('falPostJson', () => {
 				useCase: 'grounding',
 				timeoutMs: 20,
 				body: {},
+				...noLedger,
 			})
 		).rejects.toMatchObject({
 			name: 'FalHttpError',
 			status: 504,
 			timedOut: true,
+		});
+	});
+
+	it('ingests Fal spend to Tokenledger on success', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () =>
+				new Response(JSON.stringify({ image: { url: 'https://example.com/m.png' }, request_id: 'req_fal_1' }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				})
+			)
+		);
+
+		const ingestFal = vi.fn();
+		const tokenledger = { ingestFal, ingestFromResponse: vi.fn() } as unknown as TokenledgerService;
+
+		await falPostJson({
+			apiKey: 'test-key',
+			endpoint: ENDPOINT,
+			model: 'fal-ai/sam2/image',
+			useCase: 'segment',
+			body: {},
+			tokenledger,
+			agent: 'closet-garment-face',
+		});
+
+		expect(ingestFal).toHaveBeenCalledOnce();
+		expect(ingestFal).toHaveBeenCalledWith({
+			model: 'fal-ai/sam2/image',
+			feature: 'segment',
+			agent: 'closet-garment-face',
+			unitType: 'image',
+			units: 1,
+			externalId: 'req_fal_1',
+			costUsd: undefined,
+			ctx: undefined,
 		});
 	});
 

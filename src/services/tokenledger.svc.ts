@@ -1,4 +1,3 @@
-import type { FalUseCase } from './fal';
 import { Logger, createLogger, serializeError } from '../utils/logger.utils';
 
 const DEFAULT_PROJECT = 'stylens';
@@ -22,7 +21,8 @@ export type TokenledgerFromResponseInput = {
 
 export type TokenledgerFalIngestInput = {
 	model: string;
-	feature?: FalUseCase | string;
+	/** e.g. grounding | segment | matte | packshot | tryon */
+	feature?: string;
 	agent?: string;
 	costUsd?: number | null;
 	units?: number | null;

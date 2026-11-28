@@ -1,4 +1,6 @@
+import { env } from 'cloudflare:workers';
 import type { Logger } from 'utils/logger.utils';
+import { createTokenledgerService, type TokenledgerService } from '../tokenledger.svc';
 
 /** Domain tag for spend / latency dashboards — not the Fal model id. */
 export type FalUseCase = 'grounding' | 'segment' | 'matte' | 'packshot' | 'tryon';
@@ -41,6 +43,16 @@ export type FalPostJsonParams = {
 	/** Overrides {@link FAL_TIMEOUT_MS} for this use case. */
 	timeoutMs?: number;
 	log?: Logger;
+	/**
+	 * Tokenledger call-site ingest. `undefined` → soft-enable from env;
+	 * `null` → skip (tests / explicit off).
+	 */
+	tokenledger?: TokenledgerService | null;
+	/** Override agent tag (default `fal`). */
+	agent?: string;
+	/** Known USD cost when the caller has it; otherwise omit. */
+	costUsd?: number | null;
+	ctx?: ExecutionContext;
 };
 
 export type FalPostJsonSuccess<T> = {
@@ -112,6 +124,27 @@ function composeSignal(caller: AbortSignal | undefined, timeoutMs: number): { si
 
 function isAbortError(err: unknown): boolean {
 	return err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+}
+
+function falRequestId(json: unknown, response: Response): string | undefined {
+	if (json && typeof json === 'object') {
+		const record = json as Record<string, unknown>;
+		for (const key of ['request_id', 'requestId'] as const) {
+			const value = record[key];
+			if (typeof value === 'string' && value.trim()) return value.trim();
+		}
+	}
+	for (const header of ['x-fal-request-id', 'x-request-id'] as const) {
+		const value = response.headers.get(header)?.trim();
+		if (value) return value;
+	}
+	return undefined;
+}
+
+function resolveTokenledger(explicit: TokenledgerService | null | undefined): TokenledgerService | null {
+	if (explicit === null) return null;
+	if (explicit !== undefined) return explicit;
+	return createTokenledgerService(env);
 }
 
 /**
@@ -214,6 +247,17 @@ export async function falPostJson<T = unknown>(params: FalPostJsonParams): Promi
 		ok: true,
 		http_status: response.status,
 		duration_ms: durationMs,
+	});
+
+	resolveTokenledger(params.tokenledger)?.ingestFal({
+		model,
+		feature: params.useCase,
+		agent: params.agent?.trim() || 'fal',
+		unitType: 'image',
+		units: 1,
+		externalId: falRequestId(json, response),
+		costUsd: params.costUsd,
+		ctx: params.ctx,
 	});
 
 	return {
