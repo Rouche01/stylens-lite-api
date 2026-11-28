@@ -50,6 +50,10 @@ declare namespace Cloudflare {
 		FCM_SERVICE_ACCOUNT_JSON: string;
 		VOLTMEM_URL: string;
 		VOLTMEM_API_KEY: string;
+		/** Tokenledger base URL (e.g. http://127.0.0.1:3000). Soft-enable with TOKENLEDGER_INGEST_SECRET. */
+		TOKENLEDGER_URL?: string;
+		/** Bearer secret for POST /api/ingest/*. Soft-enable with TOKENLEDGER_URL. */
+		TOKENLEDGER_INGEST_SECRET?: string;
 		POSTHOG_PROJECT_TOKEN: string;
 		POSTHOG_HOST: string;
 		EMAIL_PROVIDER: string;
@@ -116,6 +120,10 @@ declare namespace Cloudflare {
 		FCM_SERVICE_ACCOUNT_JSON: string;
 		VOLTMEM_URL: string;
 		VOLTMEM_API_KEY: string;
+		/** Tokenledger base URL (e.g. http://127.0.0.1:3000). Soft-enable with TOKENLEDGER_INGEST_SECRET. */
+		TOKENLEDGER_URL?: string;
+		/** Bearer secret for POST /api/ingest/*. Soft-enable with TOKENLEDGER_URL. */
+		TOKENLEDGER_INGEST_SECRET?: string;
 		POSTHOG_PROJECT_TOKEN: string;
 		POSTHOG_HOST: string;
 		EMAIL_PROVIDER: string;
@@ -182,6 +190,10 @@ declare namespace Cloudflare {
 		FCM_SERVICE_ACCOUNT_JSON: string;
 		VOLTMEM_URL: string;
 		VOLTMEM_API_KEY: string;
+		/** Tokenledger base URL (e.g. http://127.0.0.1:3000). Soft-enable with TOKENLEDGER_INGEST_SECRET. */
+		TOKENLEDGER_URL?: string;
+		/** Bearer secret for POST /api/ingest/*. Soft-enable with TOKENLEDGER_URL. */
+		TOKENLEDGER_INGEST_SECRET?: string;
 		POSTHOG_PROJECT_TOKEN: string;
 		POSTHOG_HOST: string;
 		EMAIL_PROVIDER: string;
