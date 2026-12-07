@@ -6,6 +6,9 @@ const DEFAULT_SOURCE = 'middleware';
 
 export type TokenledgerResponseAdapter = 'openai' | 'openrouter' | 'anthropic';
 
+/** Matches Tokenledger contract unitType values used by this Worker. */
+export type TokenledgerUnitType = 'tokens' | 'image' | 'request' | 'embed' | 'search';
+
 export type TokenledgerFromResponseInput = {
 	adapter: TokenledgerResponseAdapter;
 	/** Raw provider response JSON (must include a stable `id` when available for idempotent upserts). */
@@ -19,14 +22,16 @@ export type TokenledgerFromResponseInput = {
 	ctx?: ExecutionContext;
 };
 
-export type TokenledgerFalIngestInput = {
+/** Hand-built spend row for POST `/api/ingest` (Fal, images, embeds, …). */
+export type TokenledgerEventIngestInput = {
+	provider: string;
 	model: string;
-	/** e.g. grounding | segment | matte | packshot | tryon */
+	/** e.g. grounding | segment | avatar | identity */
 	feature?: string;
 	agent?: string;
 	costUsd?: number | null;
 	units?: number | null;
-	unitType?: 'image' | 'request';
+	unitType?: TokenledgerUnitType;
 	externalId?: string | null;
 	occurredAt?: string;
 	project?: string;
@@ -35,10 +40,17 @@ export type TokenledgerFalIngestInput = {
 	ctx?: ExecutionContext;
 };
 
+/** Fal-specific alias; `ingestFal` always sets `provider: 'fal'`. */
+export type TokenledgerFalIngestInput = Omit<TokenledgerEventIngestInput, 'provider'> & {
+	unitType?: 'image' | 'request';
+};
+
 export type TokenledgerService = {
 	/** Fire-and-forget POST `/api/ingest/from-response`. Never throws to the caller. */
 	ingestFromResponse(input: TokenledgerFromResponseInput): void;
-	/** Fire-and-forget POST `/api/ingest` for Fal image/request spend. Never throws to the caller. */
+	/** Fire-and-forget POST `/api/ingest` for any provider unit spend. Never throws to the caller. */
+	ingestEvent(input: TokenledgerEventIngestInput): void;
+	/** Thin Fal wrapper around {@link ingestEvent}. */
 	ingestFal(input: TokenledgerFalIngestInput): void;
 };
 
@@ -53,8 +65,12 @@ export class TokenledgerServiceImpl implements TokenledgerService {
 		this.schedule(input.ctx, () => this.postFromResponse(input));
 	}
 
+	ingestEvent(input: TokenledgerEventIngestInput): void {
+		this.schedule(input.ctx, () => this.postEvent(input));
+	}
+
 	ingestFal(input: TokenledgerFalIngestInput): void {
-		this.schedule(input.ctx, () => this.postFal(input));
+		this.ingestEvent({ ...input, provider: 'fal' });
 	}
 
 	private schedule(ctx: ExecutionContext | undefined, run: () => Promise<void>): void {
@@ -85,15 +101,23 @@ export class TokenledgerServiceImpl implements TokenledgerService {
 		});
 	}
 
-	private async postFal(input: TokenledgerFalIngestInput): Promise<void> {
+	private async postEvent(input: TokenledgerEventIngestInput): Promise<void> {
+		const provider = input.provider?.trim().toLowerCase();
 		const model = input.model?.trim();
+		if (!provider) {
+			this.log.warn('tokenledger_event_ingest_skipped', { reason: 'missing_provider' });
+			return;
+		}
 		if (!model) {
-			this.log.warn('tokenledger_fal_ingest_skipped', { reason: 'missing_model' });
+			this.log.warn('tokenledger_event_ingest_skipped', {
+				reason: 'missing_model',
+				provider,
+			});
 			return;
 		}
 
 		const body = {
-			provider: 'fal',
+			provider,
 			model,
 			project: input.project?.trim() || DEFAULT_PROJECT,
 			keyLabel: input.keyLabel?.trim() || DEFAULT_KEY_LABEL,
@@ -108,7 +132,7 @@ export class TokenledgerServiceImpl implements TokenledgerService {
 		};
 
 		await this.postJson('/api/ingest', body, {
-			provider: 'fal',
+			provider,
 			model,
 			agent: body.agent,
 			feature: body.feature,

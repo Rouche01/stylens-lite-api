@@ -86,7 +86,42 @@ describe('TokenledgerServiceImpl', () => {
 		});
 	});
 
-	it('ingestFal posts explicit Fal event to /api/ingest', async () => {
+	it('ingestEvent posts hand-built spend to /api/ingest', async () => {
+		service.ingestEvent({
+			provider: 'openai',
+			model: 'gpt-image-1',
+			unitType: 'image',
+			units: 1,
+			feature: 'avatar',
+			agent: 'avatar-twin',
+			externalId: 'img_1',
+		});
+
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+		const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+		expect(url).toBe('http://127.0.0.1:3000/api/ingest');
+		expect(JSON.parse(init.body as string)).toEqual({
+			provider: 'openai',
+			model: 'gpt-image-1',
+			project: 'stylens',
+			keyLabel: 'stylens',
+			source: 'middleware',
+			unitType: 'image',
+			units: 1,
+			externalId: 'img_1',
+			agent: 'avatar-twin',
+			feature: 'avatar',
+		});
+	});
+
+	it('ingestEvent skips when provider or model is missing', async () => {
+		service.ingestEvent({ provider: '', model: 'x' });
+		service.ingestEvent({ provider: 'replicate', model: '  ' });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('ingestFal posts Fal event via ingestEvent', async () => {
 		service.ingestFal({
 			model: 'fal-ai/sam2/image',
 			feature: 'segment',
