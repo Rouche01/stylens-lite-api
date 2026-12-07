@@ -1,5 +1,6 @@
 import { getImageMimeType } from '../../../utils/image.utils';
 import { AVATAR_TWIN_EDIT_PROMPT } from '../../../llm/prompts/avatar_generation';
+import type { TokenledgerService } from '../../tokenledger.svc';
 import { AvatarImageError, AvatarImageProvider, GenerateTwinResult } from './base.provider';
 
 function extensionForMime(mimeType: string): string {
@@ -27,7 +28,8 @@ export class OpenAIAvatarImageProvider implements AvatarImageProvider {
 	constructor(
 		private endpoint: string,
 		private apiKey: string,
-		readonly model: string
+		readonly model: string,
+		private tokenledger?: TokenledgerService | null
 	) {}
 
 	async generateTwin(imageBuffer: ArrayBuffer): Promise<GenerateTwinResult> {
@@ -55,11 +57,25 @@ export class OpenAIAvatarImageProvider implements AvatarImageProvider {
 			);
 		}
 
-		const json = (await response.json()) as { data?: Array<{ b64_json?: string }> };
+		const json = (await response.json()) as {
+			id?: string;
+			data?: Array<{ b64_json?: string; revised_prompt?: string }>;
+		};
 		const b64 = json.data?.[0]?.b64_json;
 		if (!b64) {
 			throw new AvatarImageError('OpenAI images.edit returned no b64_json image');
 		}
+
+		const externalId = typeof json.id === 'string' && json.id.trim() ? json.id.trim() : null;
+		this.tokenledger?.ingestEvent({
+			provider: 'openai',
+			model: this.model,
+			unitType: 'image',
+			units: 1,
+			agent: 'avatar-twin',
+			feature: 'avatar',
+			...(externalId ? { externalId } : {}),
+		});
 
 		return {
 			pngBytes: decodeBase64(b64),
