@@ -51,8 +51,9 @@ export async function falBirefnetMatte(params: {
 	imageUrl: string;
 	log?: Logger;
 	signal?: AbortSignal;
+	ctx?: ExecutionContext;
 }): Promise<Uint8Array> {
-	const { apiKey, imageUrl, log, signal } = params;
+	const { apiKey, imageUrl, log, signal, ctx } = params;
 	if (!apiKey?.trim()) {
 		throw new SegmentError('FAL_KEY is not set');
 	}
@@ -69,6 +70,7 @@ export async function falBirefnetMatte(params: {
 			useCase: BIREFNET.useCase,
 			log,
 			signal,
+			ctx,
 			body: {
 				image_url: imageUrl,
 				model: 'Matting',

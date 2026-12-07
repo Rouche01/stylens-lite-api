@@ -27,6 +27,7 @@ export class FlorenceGroundingProvider implements GroundingProvider {
 				model: FLORENCE.model,
 				useCase: FLORENCE.useCase,
 				signal: input.signal,
+				ctx: input.ctx,
 				log: this.log,
 				body: {
 					image_url: input.imageUrl,

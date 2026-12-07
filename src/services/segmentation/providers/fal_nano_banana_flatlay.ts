@@ -159,8 +159,9 @@ export async function falNanoBananaFlatlay(params: {
 	subcategory?: string | null;
 	log?: Logger;
 	signal?: AbortSignal;
+	ctx?: ExecutionContext;
 }): Promise<{ pngBytes: Uint8Array; model: string }> {
-	const { apiKey, imageUrl, label, color, meanLuma, category, subcategory, log, signal } = params;
+	const { apiKey, imageUrl, label, color, meanLuma, category, subcategory, log, signal, ctx } = params;
 	if (!apiKey?.trim()) {
 		throw new SegmentError('FAL_KEY is not set');
 	}
@@ -178,6 +179,7 @@ export async function falNanoBananaFlatlay(params: {
 			useCase: PACKSHOT.useCase,
 			log,
 			signal,
+			ctx,
 			body: {
 				prompt: flatlayPromptForGarment({ label, color, meanLuma, category, subcategory }),
 				image_urls: [imageUrl],

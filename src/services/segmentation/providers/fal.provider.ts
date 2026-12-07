@@ -145,6 +145,7 @@ export class FalSegmentProvider implements SegmentProvider {
 		}
 
 		const signal = input.signal;
+		const ctx = input.ctx;
 
 		// Face / crop path: box-guided SAM 2 first so wrong SAM 3 concepts cannot win.
 		if (input.preferBoxFirst && boxPx) {
@@ -156,6 +157,7 @@ export class FalSegmentProvider implements SegmentProvider {
 				boxPx,
 				centerPoint: true,
 				signal,
+				ctx,
 			});
 			if (sam2) {
 				return {
@@ -178,6 +180,7 @@ export class FalSegmentProvider implements SegmentProvider {
 					boxPx,
 					prompt,
 					signal,
+					ctx,
 				});
 				if (sam3) {
 					return {
@@ -199,6 +202,7 @@ export class FalSegmentProvider implements SegmentProvider {
 					boxPx,
 					centerPoint: true,
 					signal,
+					ctx,
 				});
 				if (sam2) {
 					return {
@@ -225,8 +229,8 @@ export class FalSegmentProvider implements SegmentProvider {
 			boxPx,
 			centerPoint: true,
 			signal,
-		});
-		if (!sam2) {
+			ctx,
+		});		if (!sam2) {
 			throw new SegmentError(`${FAL_SAM2_MODEL} returned no mask image`, 422);
 		}
 		return {
@@ -244,6 +248,7 @@ export class FalSegmentProvider implements SegmentProvider {
 		prompt?: string;
 		centerPoint?: boolean;
 		signal?: AbortSignal;
+		ctx?: ExecutionContext;
 	}): Promise<{ pngBytes: Uint8Array; maskScore?: number } | null> {
 		const payload: Record<string, unknown> = {
 			image_url: params.imageUrl,
@@ -275,6 +280,7 @@ export class FalSegmentProvider implements SegmentProvider {
 				useCase: 'segment',
 				log: this.log,
 				signal: params.signal,
+				ctx: params.ctx,
 				body: payload,
 			});
 			json = result.json;

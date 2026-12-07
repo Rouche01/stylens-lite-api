@@ -57,14 +57,15 @@ const generateCutoutHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'Provide label and/or boundingBox');
 		}
 
+		const ctx = (request as any).ctx as ExecutionContext | undefined;
 		const cutoutService = createCutoutService(env, request.log);
 		const result = await cutoutService.cutoutFromR2({
 			imageKey,
 			label,
 			boundingBox,
 			signal: request.signal,
+			ctx,
 		});
-
 		const scratchKey = `cutouts/scratch/${crypto.randomUUID()}.png`;
 		await env.OUTFIT_PHOTOS_BUCKET.put(scratchKey, result.pngBytes, {
 			httpMetadata: { contentType: 'image/png' },

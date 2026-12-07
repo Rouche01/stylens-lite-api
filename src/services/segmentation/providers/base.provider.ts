@@ -14,6 +14,8 @@ export type SegmentBoxInput = {
 	preferBoxFirst?: boolean;
 	/** Caller abort (e.g. request.signal); composed with Fal use-case timeout. */
 	signal?: AbortSignal;
+	/** When set, Tokenledger Fal ingest is scheduled via waitUntil. */
+	ctx?: ExecutionContext;
 };
 
 export type SegmentBoxResult = {

@@ -208,6 +208,35 @@ describe('falPostJson', () => {
 		});
 	});
 
+	it('forwards ExecutionContext to Tokenledger ingest', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () =>
+				new Response(JSON.stringify({ image: { url: 'https://example.com/m.png' }, request_id: 'req_ctx' }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				})
+			)
+		);
+
+		const ingestFal = vi.fn();
+		const waitUntil = vi.fn();
+		const ctx = { waitUntil } as unknown as ExecutionContext;
+		const tokenledger = { ingestFal, ingestFromResponse: vi.fn(), ingestEvent: vi.fn() } as unknown as TokenledgerService;
+
+		await falPostJson({
+			apiKey: 'test-key',
+			endpoint: ENDPOINT,
+			model: 'fal-ai/sam2/image',
+			useCase: 'segment',
+			body: {},
+			tokenledger,
+			ctx,
+		});
+
+		expect(ingestFal).toHaveBeenCalledWith(expect.objectContaining({ ctx }));
+	});
+
 	it('exports fal_request_ok on the PostHog info allowlist', () => {
 		expect(shouldExportLogToPostHog('info', 'fal_request_ok')).toBe(true);
 		expect(shouldExportLogToPostHog('warn', 'fal_request_failed')).toBe(true);

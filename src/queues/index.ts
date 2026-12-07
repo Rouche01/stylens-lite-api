@@ -64,7 +64,7 @@ export async function dispatchQueue(
 			return;
 		}
 		if (isClosetGarmentFaceQueue(batch.queue)) {
-			await handleClosetGarmentFaceQueue(batch as MessageBatch<GarmentFaceJob>, env, log);
+			await handleClosetGarmentFaceQueue(batch as MessageBatch<GarmentFaceJob>, env, log, ctx);
 			return;
 		}
 		if (isAvatarGenerationQueue(batch.queue)) {

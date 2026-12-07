@@ -38,11 +38,13 @@ const generateTryonHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'clothType must be one of: upper, lower, overall, inner, outer');
 		}
 
+		const ctx = (request as any).ctx as ExecutionContext | undefined;
 		const tryonService = createTryonService(env, request.log);
 		const result = await tryonService.tryOnFromR2({
 			avatarImageKey,
 			garmentImageKey,
 			clothType,
+			ctx,
 		});
 
 		const scratchKey = `tryon/scratch/${crypto.randomUUID()}.png`;

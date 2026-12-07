@@ -7,7 +7,8 @@ import type { Logger } from '../utils/logger.utils';
 export async function handleClosetGarmentFaceQueue(
 	batch: MessageBatch<GarmentFaceJob>,
 	env: Env,
-	log: Logger
+	log: Logger,
+	ctx?: ExecutionContext
 ): Promise<void> {
 	const service = createGarmentFaceService(env, log);
 
@@ -24,7 +25,7 @@ export async function handleClosetGarmentFaceQueue(
 				message.ack();
 				continue;
 			}
-			await service.process(body);
+			await service.process(body, ctx);
 			message.ack();
 		} catch (err) {
 			log.error(
