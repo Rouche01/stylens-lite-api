@@ -55,8 +55,10 @@ npm run db:migrate               # scripts/migrate.sh (default: local)
 npm run db:init:local            # apply db/schema.sql locally
 npm run cf-typegen               # regenerate worker-configuration.d.ts
 npm run check:size               # gzipped Worker size vs 1 MB limit
-npm run deploy:staging | deploy:prod
+npm run deploy:staging           # local CLI → --env staging (live API today)
 ```
+
+CI (`.github/workflows/deploy.yml`): **PR → `main`** runs test + size only; **push to `main`** or **Actions → workflow_dispatch** migrates D1 and deploys `stylens-lite-api-staging`. Staging is the live Worker; top-level Wrangler is local/dev. `env.production` in wrangler is unused for now.
 
 Do **not** invent new top-level scripts unless needed; extend existing ones.
 
