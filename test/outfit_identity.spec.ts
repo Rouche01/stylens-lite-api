@@ -436,7 +436,7 @@ describe('OutfitIdentityProcessor', () => {
 		expect(harness.closet.items).toHaveLength(1);
 	});
 
-	it('ignores a non-hat tiny false strip instead of creating an unindexed tile', async () => {
+	it('drops a non-hat tiny false strip in box hygiene instead of creating an unindexed tile', async () => {
 		const harness = createHarness({
 			neighbors: [],
 			items: [
@@ -454,12 +454,8 @@ describe('OutfitIdentityProcessor', () => {
 			imageKey: 'users/u1/test.jpg',
 		});
 
-		expect(result?.items[0]).toMatchObject({
-			identity_status: 'failed',
-			identity_reason: 'ignored_unusable_box',
-			is_new_closet_item: false,
-			closet_item_id: null,
-		});
+		// sanitizeExtractedItems drops junk/unusable accessories before identity write.
+		expect(result?.items).toEqual([]);
 		expect(harness.identity.prepares).toBe(0);
 		expect(harness.identity.upserts).toHaveLength(0);
 		expect(harness.closet.items).toHaveLength(0);
@@ -657,7 +653,14 @@ describe('OutfitIdentityProcessor', () => {
 
 	it('enqueues one digest when several crops ask in the same process', async () => {
 		const harness = createHarness({
-			items: [clothingItem(), clothingItem({ label: 'navy pants', category: ClothingItemCategory.BOTTOM })],
+			items: [
+				clothingItem({ bounding_box: { x: 20, y: 10, width: 40, height: 35 } }),
+				clothingItem({
+					label: 'navy pants',
+					category: ClothingItemCategory.BOTTOM,
+					bounding_box: { x: 22, y: 48, width: 36, height: 40 },
+				}),
+			],
 			neighbors: [neighbor({ identity_score: 0.77 })],
 			requeryNeighbors: [neighbor({ identity_score: 0.77 })],
 		});
@@ -1354,7 +1357,14 @@ describe('serial identity writer', () => {
 
 	it('processes crops sequentially under one writer lock', async () => {
 		const harness = createHarness({
-			items: [clothingItem(), clothingItem({ label: 'navy pants', category: ClothingItemCategory.BOTTOM })],
+			items: [
+				clothingItem({ bounding_box: { x: 20, y: 10, width: 40, height: 35 } }),
+				clothingItem({
+					label: 'navy pants',
+					category: ClothingItemCategory.BOTTOM,
+					bounding_box: { x: 22, y: 48, width: 36, height: 40 },
+				}),
+			],
 			neighbors: [],
 		});
 		const order: string[] = [];
@@ -1512,8 +1522,15 @@ describe('serial identity writer', () => {
 	it('asks on a later crop when an earlier same-outfit create is still unindexed', async () => {
 		const harness = createHarness({
 			items: [
-				clothingItem({ label: 'olive shirt' }),
-				clothingItem({ label: 'cream shirt', color: 'cream' }),
+				clothingItem({
+					label: 'olive shirt',
+					bounding_box: { x: 10, y: 15, width: 35, height: 40 },
+				}),
+				clothingItem({
+					label: 'cream shirt',
+					color: 'cream',
+					bounding_box: { x: 55, y: 15, width: 35, height: 40 },
+				}),
 			],
 			neighbors: [],
 			visible: false,
