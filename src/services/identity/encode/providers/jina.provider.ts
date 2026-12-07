@@ -1,3 +1,4 @@
+import type { TokenledgerService } from '../../../tokenledger.svc';
 import {
 	IdentityEmbedError,
 	VECTORIZE_INDEX_DIMENSIONS,
@@ -10,6 +11,7 @@ import {
 const JINA_EMBEDDINGS_URL = 'https://api.jina.ai/v1/embeddings';
 
 type JinaEmbeddingsResponse = {
+	id?: string;
 	model?: string;
 	data?: Array<{ embedding?: unknown }>;
 };
@@ -36,7 +38,8 @@ export class JinaClipEmbedProvider implements ImageEmbedProvider {
 
 	constructor(
 		private apiKey: string,
-		private model: string = DEFAULT_JINA_EMBED_MODEL
+		private model: string = DEFAULT_JINA_EMBED_MODEL,
+		private tokenledger?: TokenledgerService | null
 	) {}
 
 	async embedImage(input: EmbedImageInput): Promise<ImageEmbedResult> {
@@ -73,6 +76,18 @@ export class JinaClipEmbedProvider implements ImageEmbedProvider {
 			throw new IdentityEmbedError(String(detail), response.status >= 400 ? response.status : 502);
 		}
 
-		return parseJinaEmbedding(json, this.model);
+		const result = parseJinaEmbedding(json, this.model);
+		const body = json as JinaEmbeddingsResponse;
+		const externalId = typeof body?.id === 'string' && body.id.trim() ? body.id.trim() : null;
+		this.tokenledger?.ingestEvent({
+			provider: 'jina',
+			model: result.model,
+			unitType: 'embed',
+			units: 1,
+			agent: 'closet-embed',
+			feature: 'identity',
+			...(externalId ? { externalId } : {}),
+		});
+		return result;
 	}
 }

@@ -1,3 +1,4 @@
+import type { TokenledgerService } from '../../../tokenledger.svc';
 import {
 	IdentityEmbedError,
 	DEFAULT_DINO_EMBED_MODEL,
@@ -195,7 +196,8 @@ export class DinoV3ReplicateEmbedProvider implements ImageEmbedProvider {
 	constructor(
 		private apiKey: string,
 		private model: string = DEFAULT_DINO_EMBED_MODEL,
-		private version: string = DEFAULT_DINO_EMBED_VERSION
+		private version: string = DEFAULT_DINO_EMBED_VERSION,
+		private tokenledger?: TokenledgerService | null
 	) {}
 
 	async embedImage(input: EmbedImageInput): Promise<ImageEmbedResult> {
@@ -239,7 +241,19 @@ export class DinoV3ReplicateEmbedProvider implements ImageEmbedProvider {
 		while (Date.now() < deadline) {
 			if (prediction.status === 'succeeded' || (prediction.output != null && !prediction.status)) {
 				const vector = l2Normalize(await this.parseOutput(prediction.output, input.signal));
-				return { model: `${this.model}:${this.version}`, dimensions: vector.length, vector };
+				const model = `${this.model}:${this.version}`;
+				const externalId =
+					typeof prediction.id === 'string' && prediction.id.trim() ? prediction.id.trim() : null;
+				this.tokenledger?.ingestEvent({
+					provider: 'replicate',
+					model,
+					unitType: 'embed',
+					units: 1,
+					agent: 'closet-embed',
+					feature: 'identity',
+					...(externalId ? { externalId } : {}),
+				});
+				return { model, dimensions: vector.length, vector };
 			}
 			if (prediction.status === 'failed' || prediction.status === 'canceled') {
 				throw new IdentityEmbedError(`DINOv3 failed: ${String(prediction.error ?? prediction.status)}`, 502);
