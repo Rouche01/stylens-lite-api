@@ -143,9 +143,8 @@ export class ClaudeProvider implements ILLMProvider {
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
 		model?: string;
-		ctx?: ExecutionContext;
 	}): Promise<ReadableStream> {
-		const { sessionId, input, onComplete, signal, model, ctx } = params;
+		const { sessionId, input, onComplete, signal, model } = params;
 		const requestBody = {
 			max_tokens: 1024,
 			model: model || this.model,
@@ -180,7 +179,6 @@ export class ClaudeProvider implements ILLMProvider {
 					response: payload,
 					agent: this.ingest.agent,
 					feature: this.ingest.feature,
-					ctx,
 				});
 			},
 			parser: (raw) => {

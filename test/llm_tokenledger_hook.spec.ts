@@ -1,9 +1,12 @@
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ClaudeProvider } from '../src/services/llm/providers/claude.provider';
 import { OpenAIProvider } from '../src/services/llm/providers/openai.provider';
 import { tokenledgerAgentForUseCase } from '../src/services/llm.svc';
 import { ModelUseCase } from '../src/services/model_config.svc';
-import type { TokenledgerService } from '../src/services/tokenledger.svc';
+import { TokenledgerServiceImpl, type TokenledgerService } from '../src/services/tokenledger.svc';
+import { runWithExecutionContext } from '../src/utils/executionContext';
+import { createLogger } from '../src/utils/logger.utils';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -196,7 +199,6 @@ describe('LLM provider Tokenledger hook', () => {
 			},
 			agent: 'style-analysis',
 			feature: undefined,
-			ctx: undefined,
 		});
 	});
 
@@ -260,8 +262,6 @@ describe('LLM provider Tokenledger hook', () => {
 		);
 
 		const ingestFromResponse = vi.fn();
-		const waitUntil = vi.fn();
-		const ctx = { waitUntil } as unknown as ExecutionContext;
 		const tokenledger = { ingestFromResponse, ingestFal: vi.fn() } as unknown as TokenledgerService;
 		const provider = new OpenAIProvider('https://api.openai.com/v1', 'key', 'gpt-4.1-mini', {
 			tokenledger,
@@ -272,7 +272,6 @@ describe('LLM provider Tokenledger hook', () => {
 		const stream = await provider.generateStreamingResponse({
 			sessionId: 'sess_oai',
 			input: { messages: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }] },
-			ctx,
 		});
 		await drainStream(stream);
 
@@ -282,7 +281,58 @@ describe('LLM provider Tokenledger hook', () => {
 			response: completedResponse,
 			agent: 'style-analysis',
 			feature: 'stream',
-			ctx,
+		});
+	});
+
+	it('streaming ingest schedules via ambient ExecutionContext when drained after runWithExecutionContext returns', async () => {
+		const completedResponse = {
+			id: 'resp_stream_als',
+			model: 'gpt-4.1-mini',
+			usage: { input_tokens: 6, output_tokens: 2 },
+			output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok', annotations: [] }] }],
+		};
+		const ingestCalls: Array<{ url: string; body: unknown }> = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+				if (url.includes('/api/ingest/from-response')) {
+					await new Promise((r) => setTimeout(r, 15));
+					ingestCalls.push({ url, body: JSON.parse(String(init?.body ?? '{}')) });
+					return new Response(JSON.stringify({ ok: true }), { status: 200 });
+				}
+				return sseResponse([
+					{ type: 'response.output_text.delta', delta: 'ok' },
+					{ type: 'response.output_text.done' },
+					{ type: 'response.completed', response: completedResponse },
+				]);
+			})
+		);
+
+		const ctx = createExecutionContext();
+		const tokenledger = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', createLogger({ env: 'dev' }));
+		const provider = new OpenAIProvider('https://api.openai.com/v1', 'key', 'gpt-4.1-mini', {
+			tokenledger,
+			agent: 'style-analysis',
+			feature: 'stream',
+		});
+
+		const stream = await runWithExecutionContext(ctx, () =>
+			provider.generateStreamingResponse({
+				sessionId: 'sess_als',
+				input: { messages: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }] },
+			})
+		);
+
+		await drainStream(stream);
+		await waitOnExecutionContext(ctx);
+
+		expect(ingestCalls).toHaveLength(1);
+		expect(ingestCalls[0]!.body).toMatchObject({
+			adapter: 'openai',
+			agent: 'style-analysis',
+			feature: 'stream',
+			response: completedResponse,
 		});
 	});
 });

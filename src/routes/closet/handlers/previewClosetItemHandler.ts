@@ -67,7 +67,6 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 		}
 
 		if (faceLayout) {
-			const ctx = (request as any).ctx as ExecutionContext | undefined;
 			const catalog = await closetDB.getClosetItems(details.user_id);
 			const listed = catalog.find((item) => item.id === itemId);
 			const ratio =
@@ -114,7 +113,6 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 					category: details.category,
 					log: request.log,
 					signal: request.signal,
-					ctx,
 				});
 			}
 
@@ -164,7 +162,6 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 					subcategory: details.subcategory,
 					log: request.log,
 					signal: request.signal,
-					ctx,
 				});
 				const persistPackshot = requestUrl.searchParams.get('persist') === '1';
 				if (persistPackshot && packshot.r2Key) {
@@ -316,7 +313,6 @@ async function buildPackshotFace(params: {
 	subcategory?: string | null;
 	log: ApiRequest['log'];
 	signal?: AbortSignal;
-	ctx?: ExecutionContext;
 }): Promise<{ url: string; note: string; model: string; r2Key?: string }> {
 	if (!params.sourceUrl) {
 		return { url: '', note: 'No source image for packshot', model: '' };
@@ -332,7 +328,6 @@ async function buildPackshotFace(params: {
 			subcategory: params.subcategory,
 			log: params.log,
 			signal: params.signal,
-			ctx: params.ctx,
 		});
 		const key = `cutouts/scratch/face-packshot-${crypto.randomUUID()}.png`;
 		await env.OUTFIT_PHOTOS_BUCKET.put(key, result.pngBytes, {
@@ -358,7 +353,6 @@ async function buildSamFace(params: {
 	category?: string | null;
 	log: ApiRequest['log'];
 	signal?: AbortSignal;
-	ctx?: ExecutionContext;
 }): Promise<{ url: string; note: string; model: string }> {
 	try {
 		const cutoutService = createCutoutService(env, params.log);
@@ -368,7 +362,6 @@ async function buildSamFace(params: {
 			boundingBox: params.boundingBox,
 			category: params.category,
 			signal: params.signal,
-			ctx: params.ctx,
 		});
 
 		const qualityNote = `opaque=${result.quality.opaqueFrac.toFixed(3)} bbox=${result.quality.opaqueBboxFrac.toFixed(3)} luma=${result.quality.meanLuma.toFixed(0)}±${result.quality.lumaStd.toFixed(0)} fill=${result.quality.fillDensity.toFixed(2)}${
@@ -405,7 +398,6 @@ async function buildSamFace(params: {
 				imageUrl: samUrl,
 				log: params.log,
 				signal: params.signal,
-				ctx: params.ctx,
 			});
 			const matteQuality = await evaluateFaceCutoutPng(faceBytes, result.maskScore ?? null);
 			const matteVerdict = passesFaceQuality(matteQuality, { category: params.category });

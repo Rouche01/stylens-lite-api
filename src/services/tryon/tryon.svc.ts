@@ -63,8 +63,6 @@ export type TryOnFromR2Params = {
 	avatarImageKey: string;
 	garmentImageKey: string;
 	clothType: ClothType;
-	/** When set, Tokenledger Fal ingest is scheduled via waitUntil. */
-	ctx?: ExecutionContext;
 };
 
 export type TryOnResult = {
@@ -90,7 +88,7 @@ export class TryonService {
 	) {}
 
 	async tryOnFromR2(params: TryOnFromR2Params): Promise<TryOnResult> {
-		const { avatarImageKey, garmentImageKey, clothType, ctx } = params;
+		const { avatarImageKey, garmentImageKey, clothType } = params;
 		const category = clothTypeToFashnCategory(clothType);
 		const log = this.log.child({
 			avatar_image_key: avatarImageKey,
@@ -126,7 +124,6 @@ export class TryonService {
 				model: TRYON.model,
 				useCase: TRYON.useCase,
 				log,
-				ctx,
 				body: {
 					model_image: modelImageUrl,
 					garment_image: garmentDataUri,

@@ -62,19 +62,19 @@ export class GarmentFaceService {
 		private log: Logger
 	) {}
 
-	async process(job: GarmentFaceJob, ctx?: ExecutionContext): Promise<void> {
+	async process(job: GarmentFaceJob): Promise<void> {
 		if (job.type === 'packshot') {
-			await this.processPackshot(job, ctx);
+			await this.processPackshot(job);
 			return;
 		}
-		await this.processCutout(job, ctx);
+		await this.processCutout(job);
 	}
 
 	private closet() {
 		return createClosetDB(this.env.GOSTYLENS_DB);
 	}
 
-	private async processCutout(job: GarmentFaceJob, ctx?: ExecutionContext): Promise<void> {
+	private async processCutout(job: GarmentFaceJob): Promise<void> {
 		const log = this.log.child({
 			service: 'garment_face',
 			job_type: 'cutout',
@@ -87,7 +87,6 @@ export class GarmentFaceService {
 			boundingBox: job.boundingBox,
 			label: job.label,
 			category: job.category,
-			ctx,
 		});
 
 		if (!result.verdict.ok) {
@@ -116,7 +115,6 @@ export class GarmentFaceService {
 				apiKey: this.env.FAL_KEY,
 				imageUrl: await signDownloadUrlForKey(samKey),
 				log,
-				ctx,
 			});
 			const matteQuality = await evaluateFaceCutoutPng(matte, result.maskScore ?? null);
 			const matteVerdict = passesFaceQuality(matteQuality, { category: job.category });
@@ -167,7 +165,7 @@ export class GarmentFaceService {
 		await maybeEnqueueGarmentFacePackshot(this.env, rest, log, { afterCutoutSettled: true });
 	}
 
-	private async processPackshot(job: GarmentFaceJob, ctx?: ExecutionContext): Promise<void> {
+	private async processPackshot(job: GarmentFaceJob): Promise<void> {
 		const log = this.log.child({
 			service: 'garment_face',
 			job_type: 'packshot',
@@ -183,7 +181,7 @@ export class GarmentFaceService {
 		}
 
 		if (!usesGenerativePackshot(job.category)) {
-			await this.processFootwearStudioCard(job, log, ctx);
+			await this.processFootwearStudioCard(job, log);
 			return;
 		}
 
@@ -256,7 +254,6 @@ export class GarmentFaceService {
 			category: job.category,
 			subcategory: job.subcategory,
 			log,
-			ctx,
 		});
 		const flatlayKey = `cutouts/faces/${job.closetItemId}/flatlay-${crypto.randomUUID()}.png`;
 		await this.env.OUTFIT_PHOTOS_BUCKET.put(flatlayKey, packshot.pngBytes, {
@@ -290,7 +287,7 @@ export class GarmentFaceService {
 	 * Opt-in generative: `PACKSHOT_FOOTWEAR_GENERATIVE=true` + studio-trusted cutout
 	 * (baseline bake-off: generative invents wrong shoes; keep off unless bake-off asks).
 	 */
-	private async processFootwearStudioCard(job: GarmentFaceJob, log: Logger, ctx?: ExecutionContext): Promise<void> {
+	private async processFootwearStudioCard(job: GarmentFaceJob, log: Logger): Promise<void> {
 		const existing = await this.closet().getClosetItemFace(job.userId, job.closetItemId);
 		const cutoutKey = existing?.cutout_image_key?.trim() || '';
 		const { typeLabel, colorHint, appearance } = hygienizedPackshotHints({
@@ -369,7 +366,6 @@ export class GarmentFaceService {
 					category: job.category,
 					subcategory: job.subcategory,
 					log,
-					ctx,
 				});
 				const flatlayKey = `cutouts/faces/${job.closetItemId}/flatlay-${crypto.randomUUID()}.png`;
 				await this.env.OUTFIT_PHOTOS_BUCKET.put(flatlayKey, packshot.pngBytes, {

@@ -11,6 +11,7 @@ import closetRouter from './routes/closet';
 import configRouter from './routes/config';
 import emailRouter from './routes/email';
 import { createLogger } from './utils/logger.utils';
+import { runWithExecutionContext } from './utils/executionContext';
 import { apiError } from './utils/error';
 import { createPostHogSink, refreshPostHogFlagDefinitions } from './services/posthog.svc';
 import { runActivationD0Job } from './jobs/activation_d0';
@@ -65,7 +66,7 @@ export default {
 		let response: Response;
 
 		try {
-			response = await router.fetch(request, env, ctx);
+			response = await runWithExecutionContext(ctx, () => router.fetch(request, env, ctx));
 		} catch (err) {
 			log.error('unhandled_request_error', { status: 500 }, err);
 			response = apiError(500, 'Internal Server Error');
@@ -91,23 +92,25 @@ export default {
 		});
 
 		try {
-			// Single lifecycle cron today; local probes may pass a different cron string.
-			try {
-				const refresh = await refreshPostHogFlagDefinitions(env);
-				if (refresh.refreshed) {
-					log.info('posthog_flag_definitions_refreshed');
-				} else {
-					log.debug('posthog_flag_definitions_refresh_skipped', {
-						reason: refresh.reason,
-						...refresh.checks,
-					});
+			await runWithExecutionContext(ctx, async () => {
+				// Single lifecycle cron today; local probes may pass a different cron string.
+				try {
+					const refresh = await refreshPostHogFlagDefinitions(env);
+					if (refresh.refreshed) {
+						log.info('posthog_flag_definitions_refreshed');
+					} else {
+						log.debug('posthog_flag_definitions_refresh_skipped', {
+							reason: refresh.reason,
+							...refresh.checks,
+						});
+					}
+				} catch (err) {
+					log.warn('posthog_flag_definitions_refresh_failed', {}, err);
 				}
-			} catch (err) {
-				log.warn('posthog_flag_definitions_refresh_failed', {}, err);
-			}
-			await enqueueClosetVectorBackfillScan(env.CLOSET_IDENTITY_QUEUE, log);
-			await runActivationD0Job(env, ctx, log);
-			await runDailyStyleNudgeJob(env, ctx, log);
+				await enqueueClosetVectorBackfillScan(env.CLOSET_IDENTITY_QUEUE, log);
+				await runActivationD0Job(env, ctx, log);
+				await runDailyStyleNudgeJob(env, ctx, log);
+			});
 		} catch (err) {
 			log.error('scheduled_handler_failed', { cron: controller.cron }, err);
 			throw err;

@@ -193,9 +193,8 @@ export class StyleAnalysisService {
 		messages: MessageEntry[];
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
-		ctx?: ExecutionContext;
 	}): Promise<ReadableStream> {
-		const { sessionId, userId, messages, onComplete, signal, ctx } = params;
+		const { sessionId, userId, messages, onComplete, signal } = params;
 		// 1. Fetch chronologically ordered session memory
 		const memoryItems = await this.styleAnalysisDB.getSessionMemory(sessionId);
 
@@ -268,7 +267,7 @@ export class StyleAnalysisService {
 		// 5. Structure LLM Inputs and execute stream
 		const preparedMessages = await this.llmService.prepareMessagesForLLM(messagesChronological);
 
-		return this.llmService.generateStreamingResponse(sessionId, preparedMessages, onComplete, signal, undefined, ctx);
+		return this.llmService.generateStreamingResponse(sessionId, preparedMessages, onComplete, signal);
 	}
 
 	/**

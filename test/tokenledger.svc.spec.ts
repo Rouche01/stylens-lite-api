@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createTokenledgerService, TokenledgerServiceImpl } from '../src/services/tokenledger.svc';
+import { runWithExecutionContext } from '../src/utils/executionContext';
 import { createLogger } from '../src/utils/logger.utils';
 
 afterEach(() => {
@@ -171,19 +172,38 @@ describe('TokenledgerServiceImpl', () => {
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
 	});
 
-	it('schedules via waitUntil when ctx is provided', async () => {
+	it('schedules via ambient waitUntil inside runWithExecutionContext', async () => {
 		const waitUntil = vi.fn();
-		const ctx = { waitUntil } as unknown as ExecutionContext;
 
-		service.ingestFromResponse({
-			adapter: 'openai',
-			response: { id: 'chatcmpl-1' },
-			agent: 'session-title',
-			ctx,
+		runWithExecutionContext({ waitUntil }, () => {
+			service.ingestFromResponse({
+				adapter: 'openai',
+				response: { id: 'chatcmpl-1' },
+				agent: 'session-title',
+			});
 		});
 
 		expect(waitUntil).toHaveBeenCalledOnce();
 		await waitUntil.mock.calls[0]![0];
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it('uses explicit waitUntil override when provided', async () => {
+		const ambientWaitUntil = vi.fn();
+		const explicitWaitUntil = vi.fn();
+		const customService = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', log, explicitWaitUntil);
+
+		runWithExecutionContext({ waitUntil: ambientWaitUntil }, () => {
+			customService.ingestFromResponse({
+				adapter: 'openai',
+				response: { id: 'chatcmpl-2' },
+				agent: 'session-title',
+			});
+		});
+
+		expect(explicitWaitUntil).toHaveBeenCalledOnce();
+		expect(ambientWaitUntil).not.toHaveBeenCalled();
+		await explicitWaitUntil.mock.calls[0]![0];
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 });

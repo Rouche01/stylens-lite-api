@@ -52,7 +52,6 @@ export type FalPostJsonParams = {
 	agent?: string;
 	/** Known USD cost when the caller has it; otherwise omit. */
 	costUsd?: number | null;
-	ctx?: ExecutionContext;
 };
 
 export type FalPostJsonSuccess<T> = {
@@ -257,7 +256,6 @@ export async function falPostJson<T = unknown>(params: FalPostJsonParams): Promi
 		units: 1,
 		externalId: falRequestId(json, response),
 		costUsd: params.costUsd,
-		ctx: params.ctx,
 	});
 
 	return {
