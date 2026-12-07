@@ -131,8 +131,9 @@ export class OpenAIProvider implements ILLMProvider {
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
 		model?: string;
+		ctx?: ExecutionContext;
 	}): Promise<ReadableStream> {
-		const { sessionId, input, onComplete, signal, model } = params;
+		const { sessionId, input, onComplete, signal, model, ctx } = params;
 		const requestBody = {
 			model: model || this.model,
 			input: input.messages,
@@ -159,10 +160,29 @@ export class OpenAIProvider implements ILLMProvider {
 			sessionId,
 			onComplete,
 			signal,
-			parser: (parsed) => ({
-				delta: (parsed.type === 'response.output_text.delta' && parsed.delta) ? parsed.delta : undefined,
-				isDone: parsed.type === 'response.output_text.done'
-			})
+			onIngest: (payload) => {
+				this.ingest?.tokenledger?.ingestFromResponse({
+					adapter: 'openai',
+					response: payload,
+					agent: this.ingest.agent,
+					feature: this.ingest.feature,
+					ctx,
+				});
+			},
+			parser: (raw) => {
+				const parsed = raw as {
+					type?: string;
+					delta?: string;
+					response?: unknown;
+				};
+
+				return {
+					delta: parsed.type === 'response.output_text.delta' && parsed.delta ? parsed.delta : undefined,
+					// Text completion for the client; usage arrives on response.completed.
+					isDone: parsed.type === 'response.output_text.done',
+					ingestPayload: parsed.type === 'response.completed' && parsed.response != null ? parsed.response : undefined,
+				};
+			},
 		});
 	}
 }

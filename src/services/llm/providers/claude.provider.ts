@@ -143,8 +143,9 @@ export class ClaudeProvider implements ILLMProvider {
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
 		model?: string;
+		ctx?: ExecutionContext;
 	}): Promise<ReadableStream> {
-		const { sessionId, input, onComplete, signal, model } = params;
+		const { sessionId, input, onComplete, signal, model, ctx } = params;
 		const requestBody = {
 			max_tokens: 1024,
 			model: model || this.model,
@@ -165,15 +166,82 @@ export class ClaudeProvider implements ILLMProvider {
 			throw new Error(errorText || `LLM API error: ${response.status} ${response.statusText}`);
 		}
 
+		/** Assembled Anthropic message object for Tokenledger from-response. */
+		let assembled: Record<string, unknown> | null = null;
+
 		return handleSSEStream({
 			response,
 			sessionId,
 			onComplete,
 			signal,
-			parser: (parsed) => ({
-				delta: (parsed.type === 'content_block_delta' && parsed.delta?.type === 'text_delta') ? parsed.delta.text : undefined,
-				isDone: parsed.type === 'message_stop'
-			})
+			onIngest: (payload) => {
+				this.ingest?.tokenledger?.ingestFromResponse({
+					adapter: 'anthropic',
+					response: payload,
+					agent: this.ingest.agent,
+					feature: this.ingest.feature,
+					ctx,
+				});
+			},
+			parser: (raw) => {
+				const parsed = raw as {
+					type?: string;
+					message?: {
+						id?: string;
+						role?: string;
+						model?: string;
+						stop_reason?: string | null;
+						usage?: { input_tokens?: number; output_tokens?: number };
+					};
+					delta?: { type?: string; text?: string; stop_reason?: string | null };
+					usage?: { input_tokens?: number; output_tokens?: number };
+				};
+
+				if (parsed.type === 'message_start' && parsed.message) {
+					const usage = parsed.message.usage ?? {};
+					assembled = {
+						id: parsed.message.id,
+						type: 'message',
+						role: parsed.message.role ?? 'assistant',
+						content: [],
+						model: parsed.message.model ?? model ?? this.model,
+						stop_reason: parsed.message.stop_reason ?? null,
+						stop_sequence: null,
+						usage: {
+							input_tokens: usage.input_tokens ?? 0,
+							output_tokens: usage.output_tokens ?? 0,
+						},
+					};
+				}
+
+				if (parsed.type === 'message_delta' && assembled) {
+					const usage = (assembled.usage as Record<string, number>) ?? {};
+					if (parsed.usage) {
+						assembled.usage = {
+							...usage,
+							...(parsed.usage.input_tokens != null ? { input_tokens: parsed.usage.input_tokens } : {}),
+							...(parsed.usage.output_tokens != null ? { output_tokens: parsed.usage.output_tokens } : {}),
+						};
+					}
+					if (parsed.delta?.stop_reason !== undefined) {
+						assembled.stop_reason = parsed.delta.stop_reason;
+					}
+				}
+
+				const isDone = parsed.type === 'message_stop';
+				const usage = assembled?.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+				const hasUsage =
+					usage != null && (typeof usage.input_tokens === 'number' || typeof usage.output_tokens === 'number');
+
+				return {
+					delta:
+						parsed.type === 'content_block_delta' && parsed.delta?.type === 'text_delta'
+							? parsed.delta.text
+							: undefined,
+					isDone,
+					ingestPayload: isDone && assembled && hasUsage ? assembled : undefined,
+				};
+			},
 		});
 	}
 }

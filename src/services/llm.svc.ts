@@ -80,8 +80,9 @@ export class LLMService {
 		onComplete?: (completeStreamText: string) => Promise<void> | void,
 		signal?: AbortSignal,
 		model?: string,
+		ctx?: ExecutionContext,
 	): Promise<ReadableStream> {
-		return this.provider.generateStreamingResponse({ sessionId, input, onComplete, signal, model });
+		return this.provider.generateStreamingResponse({ sessionId, input, onComplete, signal, model, ctx });
 	}
 
 	messageEntryToLLMInput(entry: MessageEntry): LLMInput {

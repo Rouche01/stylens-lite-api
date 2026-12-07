@@ -24,5 +24,7 @@ export interface ILLMProvider {
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
 		model?: string;
+		/** When set, Tokenledger ingest is scheduled via waitUntil. */
+		ctx?: ExecutionContext;
 	}): Promise<ReadableStream>;
 }

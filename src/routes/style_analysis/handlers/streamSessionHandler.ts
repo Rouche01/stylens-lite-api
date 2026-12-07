@@ -26,17 +26,19 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			recentCount
 		});
 
+		const ctx = (request as any).ctx as ExecutionContext;
+
 		// Get streaming response
 		const stream = await styleAnalysisService.generateStyleAdviceStream({
 			sessionId,
 			userId: request.user.dbId,
 			messages,
+			ctx,
 			onComplete: async (completeText) => {
 				// Save the assistant response in the D1 DB
 				await styleAnalysisDB.addMessage({ role: 'assistant', sessionId, content: completeText });
 
 				// Trigger FCM push notification to the user in the background (to test push notifications)
-				const ctx = (request as any).ctx as ExecutionContext;
 				const pushService = createPushService(env, request.log);
 				pushService.sendPushNotificationInBackground(
 					request.user.dbId,
