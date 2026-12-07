@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isExpectedClientError, logRouteError } from '../src/utils/error';
 import { createLogger, distinctIdFromLogContext, shouldExportLogToPostHog } from '../src/utils/logger.utils';
+import { createPostHogSink } from '../src/services/posthog.svc';
+import { runWithExecutionContext, scheduleBackground } from '../src/utils/executionContext';
+import { runWithLogger, getLogger } from '../src/utils/loggerContext';
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 
 describe('isExpectedClientError', () => {
 	it('treats known business errors as expected', () => {
@@ -64,6 +73,48 @@ describe('PostHog logger sink', () => {
 		expect(emitLog).toHaveBeenCalledOnce();
 		expect(emitLog.mock.calls[0]?.[0]).toBe('info');
 		expect(emitLog.mock.calls[0]?.[1]).toBe('fcm_send_complete');
+	});
+
+	it('delivers late logs emitted inside waitUntil tasks after sink.flush(ctx) has already run', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const otlpCalls: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) => {
+				const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+				if (url.includes('/i/v1/logs')) {
+					await new Promise((r) => setTimeout(r, 15));
+					otlpCalls.push(url);
+				}
+				return new Response(JSON.stringify({ ok: true }), { status: 200 });
+			})
+		);
+
+		const ctx = createExecutionContext();
+		const sink = createPostHogSink({
+			POSTHOG_PROJECT_TOKEN: 'phc_test_token',
+			POSTHOG_HOST: 'https://us.i.posthog.com',
+			ENV_NAME: 'dev',
+		});
+		expect(sink).not.toBeNull();
+		const logger = createLogger({ env: 'dev', sink, context: { request_id: 'req-late' } });
+
+		runWithExecutionContext(ctx, () =>
+			runWithLogger(logger, () => {
+				scheduleBackground(
+					(async () => {
+						await new Promise((r) => setTimeout(r, 20));
+						getLogger().warn('late_background_warning');
+					})()
+				);
+			})
+		);
+
+		// Simulate index.ts calling sink.flush(ctx) immediately when fetch returns
+		sink!.flush(ctx);
+		await waitOnExecutionContext(ctx);
+
+		expect(otlpCalls).toHaveLength(1);
 	});
 });
 

@@ -1,8 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { getOptionalLogger } from './loggerContext';
 
 export type WaitUntil = (promise: Promise<unknown>) => void;
 
+export type ScheduleBackgroundOptions = {
+	waitUntil?: WaitUntil;
+	taskName?: string;
+};
+
 const waitUntilStorage = new AsyncLocalStorage<WaitUntil>();
+let reportingWaitUntilError = false;
 
 /**
  * Bind the current Worker invocation's waitUntil for all downstream async work.
@@ -24,15 +31,28 @@ export function getWaitUntil(): WaitUntil | undefined {
  * Schedule background work on the active invocation (or explicit test override).
  * Fail-open: catches late/invalid waitUntil errors and prevents unhandled rejections.
  */
-export function scheduleBackground(promise: Promise<unknown>, waitUntil?: WaitUntil): void {
-	// TODO(als-logger): log rejected background promises at warn once logger is invocation-scoped via ALS.
-	const safePromise = promise.catch(() => {});
-	const schedule = waitUntil ?? waitUntilStorage.getStore();
+export function scheduleBackground(
+	promise: Promise<unknown>,
+	waitUntilOrOpts?: WaitUntil | ScheduleBackgroundOptions
+): void {
+	const opts = typeof waitUntilOrOpts === 'function' ? { waitUntil: waitUntilOrOpts } : waitUntilOrOpts;
+	const taskContext = opts?.taskName ? { task_name: opts.taskName } : undefined;
+
+	const safePromise = promise.catch((err) => {
+		getOptionalLogger()?.warn('background_task_failed', taskContext, err);
+	});
+	const schedule = opts?.waitUntil ?? waitUntilStorage.getStore();
 	if (!schedule) return;
 	try {
 		schedule(safePromise);
-	} catch {
+	} catch (err) {
 		// Ignore late ctx.waitUntil() after client disconnect or closed stream
-		// TODO(als-logger): log background_wait_until_failed at warn once logger is invocation-scoped via ALS.
+		if (reportingWaitUntilError) return;
+		reportingWaitUntilError = true;
+		try {
+			getOptionalLogger()?.warn('background_wait_until_failed', taskContext, err);
+		} finally {
+			reportingWaitUntilError = false;
+		}
 	}
 }

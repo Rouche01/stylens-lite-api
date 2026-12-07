@@ -1,6 +1,7 @@
 import { PostHog } from 'posthog-node';
 import type { FlagDefinitionCacheData } from 'posthog-node';
 import type { LogContext, LogContextValue, LogLevel, LogSink } from 'utils/logger.utils';
+import { getWaitUntil } from 'utils/executionContext';
 import {
 	createKvFlagDefinitionCacheReader,
 	createKvFlagDefinitionCacheWriter,
@@ -261,15 +262,27 @@ export function createPostHogSink(env: PostHogEnv): LogSink | null {
 	const pending: Promise<unknown>[] = [];
 
 	const enqueue = (work: Promise<unknown>) => {
-		pending.push(
-			work.catch((err) => {
-				console.warn({
-					level: 'warn',
-					message: 'posthog_sink_failed',
-					error_message: err instanceof Error ? err.message : String(err),
-				});
-			})
-		);
+		const safeWork = work.catch((err) => {
+			console.warn({
+				level: 'warn',
+				message: 'posthog_sink_failed',
+				error_message: err instanceof Error ? err.message : String(err),
+			});
+		});
+
+		// Register directly on ambient waitUntil (never via scheduleBackground) so late logs
+		// emitted by waitUntil tasks or SSE streams still flush after sink.flush(ctx) has run.
+		const waitUntil = getWaitUntil();
+		if (waitUntil) {
+			try {
+				waitUntil(safeWork);
+				return;
+			} catch {
+				// Fall back to pending[] if waitUntil rejects late calls
+			}
+		}
+
+		pending.push(safeWork);
 	};
 
 	return {
