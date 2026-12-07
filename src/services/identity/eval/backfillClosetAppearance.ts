@@ -5,7 +5,7 @@ import {
 	type ClosetAppearanceOutcome,
 } from 'utils/closet_appearance';
 import { isEnvFlagEnabled } from 'utils/env_flag.utils';
-import type { Logger } from 'utils/logger.utils';
+import { getServiceLogger } from 'utils/loggerContext';
 import { assertEvalUserAllowed, EvalUserResetError, type ResetEvalUserEnv } from './resetEvalUser';
 
 export type AppearanceBackfillEnv = ResetEvalUserEnv & {
@@ -81,11 +81,10 @@ export async function backfillClosetAppearance(params: {
 	closet: ClosetDB;
 	userId: string;
 	dryRun?: boolean;
-	log?: Logger;
 }): Promise<AppearanceBackfillResult> {
 	const userId = assertEvalUserAllowed(params.env, params.userId);
 	const dryRun = params.dryRun !== false;
-	const log = params.log?.child({ service: 'closet_appearance_backfill', user_id: userId });
+	const log = getServiceLogger('closet_appearance_backfill', { user_id: userId });
 
 	if (!dryRun && !isEnvFlagEnabled(params.env.CLOSET_APPEARANCE_BACKFILL_ENABLED)) {
 		throw new EvalUserResetError(
@@ -122,12 +121,12 @@ export async function backfillClosetAppearance(params: {
 		if (!dryRun) {
 			const wrote = await params.closet.updateClosetItemAppearance(userId, decision.id, decision.to);
 			if (!wrote) {
-				log?.warn('closet_appearance_backfill_update_missed', { closet_item_id: decision.id });
+				log.warn('closet_appearance_backfill_update_missed', { closet_item_id: decision.id });
 				continue;
 			}
 		}
 		updated += 1;
-		log?.info('closet_appearance_backfill_item', {
+		log.info('closet_appearance_backfill_item', {
 			closet_item_id: decision.id,
 			dry_run: dryRun,
 			from_label: decision.from.label,
@@ -138,7 +137,7 @@ export async function backfillClosetAppearance(params: {
 		});
 	}
 
-	log?.info('closet_appearance_backfill_done', {
+	log.info('closet_appearance_backfill_done', {
 		dry_run: dryRun,
 		scanned: rows.length,
 		updated,

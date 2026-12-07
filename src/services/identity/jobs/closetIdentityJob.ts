@@ -1,7 +1,7 @@
 import type { ClosetDB, ClosetIdentityJobRow } from '../../../db/closet';
 import type { StyleEntryTag } from '../../../db/types';
 import type { OutfitExtractionResponse } from '../../../types';
-import type { Logger } from '../../../utils/logger.utils';
+import { getLogger, withLogContext } from '../../../utils/loggerContext';
 import type { MessageEntry, RemoteImage } from '../../../utils/types';
 import { buildIdentityRunArtifact, type IdentityRunArtifact } from '../logging/runArtifact';
 import {
@@ -100,7 +100,6 @@ export function collectOutfitIdentityImages(message: MessageEntry, tags: StyleEn
 export async function enqueueClosetIdentityJobs(params: {
 	queue: Pick<Queue, 'send'>;
 	closet: ClosetIdentityEnqueueStore;
-	log: Logger;
 	userId: string;
 	images: RemoteImage[];
 	sessionId?: string;
@@ -108,6 +107,7 @@ export async function enqueueClosetIdentityJobs(params: {
 	source?: ClosetIdentityQueueJob['source'];
 	syncProgress?: (userId: string) => Promise<unknown>;
 }): Promise<ClosetIdentityEnqueueResult> {
+	const log = getLogger();
 	let skipped = 0;
 	const payloads: ClosetIdentityQueueJob[] = [];
 
@@ -149,13 +149,13 @@ export async function enqueueClosetIdentityJobs(params: {
 		try {
 			await params.syncProgress?.(params.userId);
 		} catch (err) {
-			params.log.warn('closet_identity_progress_sync_failed', { user_id: params.userId }, err);
+			log.warn('closet_identity_progress_sync_failed', { user_id: params.userId }, err);
 		}
 	}
 
 	for (const payload of payloads) {
 		await params.queue.send(payload);
-		params.log.info(IdentityRunLogEvents.ENQUEUED_IMAGE, {
+		log.info(IdentityRunLogEvents.ENQUEUED_IMAGE, {
 			user_id: params.userId,
 			image_key: payload.imageKey,
 			session_id: params.sessionId,
@@ -175,7 +175,6 @@ export async function enqueueClosetIdentityJobs(params: {
 export async function enqueueClosetIdentityFromClassification(params: {
 	queue: Pick<Queue, 'send'>;
 	closet: ClosetIdentityEnqueueStore;
-	log: Logger;
 	userId: string;
 	message: MessageEntry;
 	tags: StyleEntryTag[];
@@ -187,7 +186,6 @@ export async function enqueueClosetIdentityFromClassification(params: {
 	return enqueueClosetIdentityJobs({
 		queue: params.queue,
 		closet: params.closet,
-		log: params.log,
 		userId: params.userId,
 		images,
 		sessionId: params.sessionId,
@@ -201,7 +199,6 @@ export async function runClosetIdentityJob(params: {
 	job: ClosetIdentityQueueJob;
 	closet: ClosetIdentityRunStore;
 	process: (input: ProcessOutfitImageParams) => Promise<ProcessOutfitImageResult | null>;
-	log: Logger;
 	attempts?: number;
 	notifyCatalog?: (params: {
 		userId: string;
@@ -220,7 +217,7 @@ export async function runClosetIdentityJob(params: {
 	const sessionId = params.job.sessionId?.trim();
 	const entryId = params.job.entryId?.trim();
 	if (!userId || !imageKey || !imageUrl) {
-		params.log.warn('closet_identity_invalid_job', {
+		getLogger().warn('closet_identity_invalid_job', {
 			user_id: userId,
 			image_key: imageKey,
 			identity_run_id: params.job.identityRunId,
@@ -232,85 +229,71 @@ export async function runClosetIdentityJob(params: {
 		return { action: 'ack', reason: 'invalid' };
 	}
 
-	const identityRunId = resolveIdentityRunId(params.job.identityRunId, params.log, {
+	const identityRunId = resolveIdentityRunId(params.job.identityRunId, {
 		user_id: userId,
 		image_key: imageKey,
 	});
-	const runLog = params.log.child(
+
+	return withLogContext(
 		identityRunChildContext({
 			identity_run_id: identityRunId,
 			user_id: userId,
 			image_key: imageKey,
 			session_id: sessionId,
 			entry_id: entryId,
-		})
-	);
+		}),
+		async () => {
+			const runLog = getLogger();
+			const stored = await params.closet.getIdentityJob(userId, imageKey);
+			if (stored?.status === 'done') {
+				return { action: 'ack', reason: 'done' };
+			}
 
-	const stored = await params.closet.getIdentityJob(userId, imageKey);
-	if (stored?.status === 'done') {
-		return { action: 'ack', reason: 'done' };
-	}
+			const attempts = params.attempts ?? 1;
+			await params.closet.markIdentityJobStatus(userId, imageKey, 'running');
+			await params.closet.touchIdentityProgressActivity(userId);
 
-	const attempts = params.attempts ?? 1;
-	await params.closet.markIdentityJobStatus(userId, imageKey, 'running');
-	await params.closet.touchIdentityProgressActivity(userId);
-
-	runLog.info(IdentityRunLogEvents.JOB_STARTED, {
-		attempts,
-		session_id: sessionId,
-		entry_id: entryId,
-	});
-
-	try {
-		const result = await params.process({
-			userId,
-			imageKey,
-			imageUrl,
-			identityRunId,
-			cachedExtraction: parseCachedExtraction(stored),
-			onExtracted: async (extraction) => {
-				await params.closet.saveIdentityJobExtraction(userId, imageKey, JSON.stringify(extraction));
-			},
-		});
-		if (!result) {
-			runLog.warn('closet_identity_extract_empty', { attempts });
-			return failOrRetry(params, runLog, userId, imageKey, attempts, 'extract_empty', identityRunId);
-		}
-		await params.closet.markIdentityJobDone(userId, imageKey, result.outfit_id);
-		await params.closet.touchIdentityProgressActivity(userId);
-		try {
-			await params.notifyCatalog?.({
-				userId,
-				outfitId: result.outfit_id,
-				items: result.items,
-			});
-		} catch (err) {
-			runLog.warn(
-				'closet_catalog_broadcast_failed',
-				{ outfit_id: result.outfit_id },
-				err
-			);
-		}
-		const summary = summarizeIdentityRunItems(result.items);
-		runLog.info(
-			IdentityRunLogEvents.JOB_COMPLETED,
-			identityRunCompletedLogContext({
-				identity_run_id: identityRunId,
-				user_id: userId,
-				image_key: imageKey,
-				outfit_id: result.outfit_id,
-				summary,
+			runLog.info(IdentityRunLogEvents.JOB_STARTED, {
+				attempts,
 				session_id: sessionId,
 				entry_id: entryId,
-			})
-		);
-		if (params.onRunCompleted) {
+			});
+
 			try {
-				await params.onRunCompleted(
-					buildIdentityRunArtifact({
+				const result = await params.process({
+					userId,
+					imageKey,
+					imageUrl,
+					identityRunId,
+					cachedExtraction: parseCachedExtraction(stored),
+					onExtracted: async (extraction) => {
+						await params.closet.saveIdentityJobExtraction(userId, imageKey, JSON.stringify(extraction));
+					},
+				});
+				if (!result) {
+					runLog.warn('closet_identity_extract_empty', { attempts });
+					return failOrRetry(params, userId, imageKey, attempts, 'extract_empty', identityRunId);
+				}
+				await params.closet.markIdentityJobDone(userId, imageKey, result.outfit_id);
+				await params.closet.touchIdentityProgressActivity(userId);
+				try {
+					await params.notifyCatalog?.({
+						userId,
+						outfitId: result.outfit_id,
+						items: result.items,
+					});
+				} catch (err) {
+					runLog.warn(
+						'closet_catalog_broadcast_failed',
+						{ outfit_id: result.outfit_id },
+						err
+					);
+				}
+				const summary = summarizeIdentityRunItems(result.items);
+				runLog.info(
+					IdentityRunLogEvents.JOB_COMPLETED,
+					identityRunCompletedLogContext({
 						identity_run_id: identityRunId,
-						envName: params.envName ?? 'dev',
-						source: 'queue',
 						user_id: userId,
 						image_key: imageKey,
 						outfit_id: result.outfit_id,
@@ -319,52 +302,68 @@ export async function runClosetIdentityJob(params: {
 						entry_id: entryId,
 					})
 				);
+				if (params.onRunCompleted) {
+					try {
+						await params.onRunCompleted(
+							buildIdentityRunArtifact({
+								identity_run_id: identityRunId,
+								envName: params.envName ?? 'dev',
+								source: 'queue',
+								user_id: userId,
+								image_key: imageKey,
+								outfit_id: result.outfit_id,
+								summary,
+								session_id: sessionId,
+								entry_id: entryId,
+							})
+						);
+					} catch (err) {
+						runLog.debug('identity_run_artifact_hook_failed', {
+							identity_run_id: identityRunId,
+							error_message: err instanceof Error ? err.message : String(err),
+						});
+					}
+				}
+				if (params.enqueueGarmentFaces) {
+					try {
+						await params.enqueueGarmentFaces(result);
+					} catch (err) {
+						runLog.warn('garment_face_enqueue_hook_failed', {
+							outfit_id: result.outfit_id,
+							error_message: err instanceof Error ? err.message : String(err),
+						});
+					}
+				}
+				return { action: 'ack', reason: 'completed' };
 			} catch (err) {
-				runLog.debug('identity_run_artifact_hook_failed', {
-					identity_run_id: identityRunId,
-					error_message: err instanceof Error ? err.message : String(err),
-				});
+				if (isIdentityBusyError(err)) {
+					runLog.info(IdentityRunLogEvents.JOB_BUSY, { attempts });
+					return failOrRetry(params, userId, imageKey, attempts, 'busy', identityRunId);
+				}
+				if (isSqliteForeignKeyError(err)) {
+					// Eval reset (or other wipe) deleted D1 rows while this message was in flight.
+					runLog.warn(IdentityRunLogEvents.JOB_FAILED, {
+						attempts,
+						reason: 'stale_foreign_key',
+						error_message: err instanceof Error ? err.message : String(err),
+					});
+					return { action: 'ack', reason: 'stale' };
+				}
+				runLog.error(IdentityRunLogEvents.JOB_FAILED, { attempts }, err);
+				return failOrRetry(params, userId, imageKey, attempts, 'error', identityRunId);
 			}
 		}
-		if (params.enqueueGarmentFaces) {
-			try {
-				await params.enqueueGarmentFaces(result);
-			} catch (err) {
-				runLog.warn('garment_face_enqueue_hook_failed', {
-					outfit_id: result.outfit_id,
-					error_message: err instanceof Error ? err.message : String(err),
-				});
-			}
-		}
-		return { action: 'ack', reason: 'completed' };
-	} catch (err) {
-		if (isIdentityBusyError(err)) {
-			runLog.info(IdentityRunLogEvents.JOB_BUSY, { attempts });
-			return failOrRetry(params, runLog, userId, imageKey, attempts, 'busy', identityRunId);
-		}
-		if (isSqliteForeignKeyError(err)) {
-			// Eval reset (or other wipe) deleted D1 rows while this message was in flight.
-			runLog.warn(IdentityRunLogEvents.JOB_FAILED, {
-				attempts,
-				reason: 'stale_foreign_key',
-				error_message: err instanceof Error ? err.message : String(err),
-			});
-			return { action: 'ack', reason: 'stale' };
-		}
-		runLog.error(IdentityRunLogEvents.JOB_FAILED, { attempts }, err);
-		return failOrRetry(params, runLog, userId, imageKey, attempts, 'error', identityRunId);
-	}
+	);
 }
 
 function resolveIdentityRunId(
 	fromJob: string | undefined,
-	log: Logger,
 	context: { user_id: string; image_key: string }
 ): string {
 	const existing = fromJob?.trim();
 	if (existing) return existing;
 	const identityRunId = mintIdentityRunId();
-	log.info(IdentityRunLogEvents.RUN_ID_MINTED_AT_CONSUMER, {
+	getLogger().info(IdentityRunLogEvents.RUN_ID_MINTED_AT_CONSUMER, {
 		...context,
 		identity_run_id: identityRunId,
 	});
@@ -374,9 +373,7 @@ function resolveIdentityRunId(
 async function failOrRetry(
 	params: {
 		closet: ClosetIdentityRunStore;
-		log: Logger;
 	},
-	runLog: Logger,
 	userId: string,
 	imageKey: string,
 	attempts: number,
@@ -386,7 +383,7 @@ async function failOrRetry(
 	if (attempts >= IDENTITY_FAIL_AFTER_ATTEMPTS) {
 		await params.closet.markIdentityJobStatus(userId, imageKey, 'failed');
 		await params.closet.touchIdentityProgressActivity(userId);
-		runLog.warn(IdentityRunLogEvents.JOB_GAVE_UP, {
+		getLogger().warn(IdentityRunLogEvents.JOB_GAVE_UP, {
 			attempts,
 			reason,
 			identity_run_id: identityRunId,

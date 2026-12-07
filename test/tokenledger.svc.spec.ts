@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createTokenledgerService, TokenledgerServiceImpl } from '../src/services/tokenledger.svc';
 import { runWithExecutionContext } from '../src/utils/executionContext';
-import { createLogger } from '../src/utils/logger.utils';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -52,14 +51,13 @@ describe('createTokenledgerService', () => {
 });
 
 describe('TokenledgerServiceImpl', () => {
-	const log = createLogger({ env: 'dev' });
 	let fetchMock: ReturnType<typeof vi.fn>;
 	let service: TokenledgerServiceImpl;
 
 	beforeEach(() => {
 		fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
 		vi.stubGlobal('fetch', fetchMock);
-		service = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', log);
+		service = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret');
 	});
 
 	it('ingestFromResponse posts adapter payload with stylens defaults', async () => {
@@ -191,7 +189,7 @@ describe('TokenledgerServiceImpl', () => {
 	it('uses explicit waitUntil override when provided', async () => {
 		const ambientWaitUntil = vi.fn();
 		const explicitWaitUntil = vi.fn();
-		const customService = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', log, explicitWaitUntil);
+		const customService = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', explicitWaitUntil);
 
 		runWithExecutionContext({ waitUntil: ambientWaitUntil }, () => {
 			customService.ingestFromResponse({

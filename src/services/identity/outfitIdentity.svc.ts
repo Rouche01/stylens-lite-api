@@ -1,4 +1,3 @@
-import { Logger, createLogger } from '../../utils/logger.utils';
 import {
 	CropEncoder,
 	createCropEncoder,
@@ -24,8 +23,7 @@ export class OutfitIdentityService {
 
 	constructor(
 		private encode: CropEncoder,
-		private envBindings: Env,
-		private log: Logger
+		private envBindings: Env
 	) {}
 
 	async embedClosetCrop(params: EmbedClosetCropParams): Promise<EmbedClosetCropResult> {
@@ -46,7 +44,7 @@ export class OutfitIdentityService {
 
 	async upsertPreparedCrop(
 		embedded: PreparedClosetCrop,
-		params: { id?: string; userId: string; category: string; closetItemId?: string; log?: Logger }
+		params: { id?: string; userId: string; category: string; closetItemId?: string }
 	): Promise<UpsertClosetCropResult> {
 		return this.encode.upsertPreparedCrop(embedded, params);
 	}
@@ -64,14 +62,11 @@ export class OutfitIdentityService {
 	}
 
 	private writerFor(): OutfitIdentityProcessor {
-		this.writer ??= createOutfitIdentityWriter(this.envBindings, this.log, this.encode);
+		this.writer ??= createOutfitIdentityWriter(this.envBindings, this.encode);
 		return this.writer;
 	}
 }
 
-export const createOutfitIdentityService = (envBindings: Env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({
-		service: 'outfit_identity',
-	});
-	return new OutfitIdentityService(createCropEncoder(envBindings, logger), envBindings, logger);
+export const createOutfitIdentityService = (envBindings: Env) => {
+	return new OutfitIdentityService(createCropEncoder(envBindings), envBindings);
 };

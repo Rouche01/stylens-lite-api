@@ -1,6 +1,5 @@
 import type { ClosetDB } from '../../../db/closet';
 import type { ClothingItem, OutfitExtractionResponse } from '../../../types';
-import type { Logger } from '../../../utils/logger.utils';
 import type { OutfitExtractionService } from '../../outfit_extraction.svc';
 import type { CropEncoder } from '../encode/cropEncoder';
 import type { IdentityProbeArtifact } from '../encode/probeEmbed';
@@ -75,7 +74,6 @@ export type IdentityWait = {
 export type OutfitIdentityWriteDeps = {
 	identity: OutfitIdentityQueries;
 	closet: OutfitIdentityStore;
-	log: Logger;
 	catalog?: ClosetCatalogNotifier;
 	repairQueue?: ClosetVectorRepairScheduler;
 	/** Display packshot for new/confirmed tiles — never while ask is pending. */

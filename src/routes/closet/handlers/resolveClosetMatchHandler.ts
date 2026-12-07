@@ -34,7 +34,7 @@ const resolveClosetMatchHandler: RequestHandler<ApiRequest> = async (request) =>
 		const userIdOrError = await requireClosetUserId(request, body.userId);
 		if (isErrorResponse(userIdOrError)) return userIdOrError;
 
-		const result = await createOutfitIdentityService(env, request.log).resolveMatch({
+		const result = await createOutfitIdentityService(env).resolveMatch({
 			userId: userIdOrError,
 			matchId,
 			decision,

@@ -57,7 +57,7 @@ const generateCutoutHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'Provide label and/or boundingBox');
 		}
 
-		const cutoutService = createCutoutService(env, request.log);
+		const cutoutService = createCutoutService(env);
 		const result = await cutoutService.cutoutFromR2({
 			imageKey,
 			label,

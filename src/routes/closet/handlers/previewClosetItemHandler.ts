@@ -326,7 +326,6 @@ async function buildPackshotFace(params: {
 			meanLuma: params.meanLuma,
 			category: params.category,
 			subcategory: params.subcategory,
-			log: params.log,
 			signal: params.signal,
 		});
 		const key = `cutouts/scratch/face-packshot-${crypto.randomUUID()}.png`;
@@ -355,7 +354,7 @@ async function buildSamFace(params: {
 	signal?: AbortSignal;
 }): Promise<{ url: string; note: string; model: string }> {
 	try {
-		const cutoutService = createCutoutService(env, params.log);
+		const cutoutService = createCutoutService(env);
 		const result = await cutoutService.cutoutFaceFromR2({
 			imageKey: params.imageKey,
 			label: params.label,
@@ -396,7 +395,6 @@ async function buildSamFace(params: {
 			const faceBytes = await falBirefnetMatte({
 				apiKey: env.FAL_KEY,
 				imageUrl: samUrl,
-				log: params.log,
 				signal: params.signal,
 			});
 			const matteQuality = await evaluateFaceCutoutPng(faceBytes, result.maskScore ?? null);

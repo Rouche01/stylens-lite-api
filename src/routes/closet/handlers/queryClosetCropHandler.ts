@@ -29,7 +29,7 @@ const queryClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, parsed.error);
 		}
 
-		const identityService = createOutfitIdentityService(env, request.log);
+		const identityService = createOutfitIdentityService(env);
 		const result = await identityService.queryClosetCrop({
 			imageKey: parsed.imageKey,
 			boundingBox: parsed.boundingBox,

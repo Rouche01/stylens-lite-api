@@ -60,19 +60,19 @@ export async function dispatchQueue(
 		await runWithExecutionContext(ctx, () =>
 			runWithLogger(log, async () => {
 				if (isClosetMatchDigestQueue(batch.queue)) {
-					await handleClosetMatchDigestQueue(batch as MessageBatch<ClosetMatchDigestJob>, env, log);
+					await handleClosetMatchDigestQueue(batch as MessageBatch<ClosetMatchDigestJob>, env);
 					return;
 				}
 				if (isClosetIdentityQueue(batch.queue)) {
-					await handleClosetIdentityQueue(batch as MessageBatch<ClosetIdentityQueueMessage>, env, log);
+					await handleClosetIdentityQueue(batch as MessageBatch<ClosetIdentityQueueMessage>, env);
 					return;
 				}
 				if (isClosetGarmentFaceQueue(batch.queue)) {
-					await handleClosetGarmentFaceQueue(batch as MessageBatch<GarmentFaceJob>, env, log);
+					await handleClosetGarmentFaceQueue(batch as MessageBatch<GarmentFaceJob>, env);
 					return;
 				}
 				if (isAvatarGenerationQueue(batch.queue)) {
-					await handleAvatarGenerationQueue(batch as MessageBatch<AvatarGenerationJob>, env, log);
+					await handleAvatarGenerationQueue(batch as MessageBatch<AvatarGenerationJob>, env);
 					return;
 				}
 				log.warn('unknown_queue', { queue: batch.queue });

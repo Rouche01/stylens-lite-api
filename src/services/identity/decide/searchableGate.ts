@@ -1,5 +1,5 @@
 import type { ClosetDB } from '../../../db/closet';
-import type { Logger } from '../../../utils/logger.utils';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import { closetItemVectorId } from '../encode/vectorize.store';
 
 /** Hold the writer until prior creates are searchable, then release or degrade. */
@@ -40,9 +40,9 @@ export async function awaitSearchableOrDegrade(params: {
 	closet: SearchableGateStore;
 	identity: SearchableGateIdentity;
 	wait: SearchableGateWait;
-	log: Logger;
 	reason: 'prior_creates';
 }): Promise<SearchableGateResult> {
+	const log = getServiceLogger('outfit_identity');
 	const pending = new Set(
 		params.closetItemIds.map((id) => id.trim()).filter(Boolean)
 	);
@@ -88,7 +88,7 @@ export async function awaitSearchableOrDegrade(params: {
 				degraded.push(closetItemId);
 				newlyDegraded.push(closetItemId);
 			}
-			params.log.warn('outfit_identity_searchable_gate_exhausted', {
+			log.warn('outfit_identity_searchable_gate_exhausted', {
 				reason: params.reason,
 				degraded_count: newlyDegraded.length,
 				degraded_ids: newlyDegraded.slice(0, 10).join(','),
@@ -105,7 +105,7 @@ export async function awaitSearchableOrDegrade(params: {
 	}
 
 	if (indexed.length > 0) {
-		params.log.info('outfit_identity_searchable_gate_indexed', {
+		log.info('outfit_identity_searchable_gate_indexed', {
 			reason: params.reason,
 			indexed_count: indexed.length,
 		});
@@ -118,7 +118,6 @@ export async function awaitPriorCreatesSearchable(params: {
 	closet: SearchableGateStore;
 	identity: SearchableGateIdentity;
 	wait: SearchableGateWait;
-	log: Logger;
 	limit?: number;
 }): Promise<SearchableGateResult> {
 	const ids = await params.closet.listPendingIndexClosetItemIdsForUser(
@@ -130,7 +129,6 @@ export async function awaitPriorCreatesSearchable(params: {
 		closet: params.closet,
 		identity: params.identity,
 		wait: params.wait,
-		log: params.log,
 		reason: 'prior_creates',
 	});
 }

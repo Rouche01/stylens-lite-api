@@ -35,7 +35,6 @@ const resetEvalUserHandler: RequestHandler<ApiRequest> = async (request) => {
 			env,
 			closet: createClosetDB(env.GOSTYLENS_DB),
 			userId,
-			log: request.log,
 		});
 
 		return new Response(JSON.stringify({ ok: true, ...result }), {

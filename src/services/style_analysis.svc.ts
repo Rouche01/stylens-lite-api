@@ -13,7 +13,7 @@ import { createStyleAnalysisDB, createSubscriptionsDB, createUserLimitsDB, creat
 import { env } from 'cloudflare:workers';
 import { RealtimeService, createRealtimeService } from './realtime.svc';
 import { createVoltMemService, type VoltMemService } from './voltmem.svc';
-import { createLogger } from '../utils/logger.utils';
+import { getServiceLogger } from '../utils/loggerContext';
 import { scheduleBackground } from '../utils/executionContext';
 import { readFreeTierEnvDefaults, resolveEffectiveLimits, type EffectiveLimits } from '../utils/effectiveLimits';
 
@@ -235,7 +235,7 @@ export class StyleAnalysisService {
 			}
 
 			if (this.envVars.ENV_NAME !== 'production') {
-				const log = createLogger({ env: this.envVars.ENV_NAME }).child({ service: 'voltmem' });
+				const log = getServiceLogger('voltmem');
 				const stats = await this.voltmem.domainStats(userId);
 				const auditSummary = stats
 					? Object.entries(stats)

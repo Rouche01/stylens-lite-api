@@ -56,3 +56,11 @@ export function getOptionalLogger(): Logger | undefined {
 export function getLogger(fallbackEnv?: Env['ENV_NAME']): Logger {
 	return loggerStorage.getStore()?.current ?? createLogger({ env: resolveFallbackEnv(fallbackEnv) });
 }
+
+/**
+ * Returns a layer-local child logger (`service` + optional fields) without mutating ALS.
+ * Always call dynamically inside methods/functions rather than caching at construction time.
+ */
+export function getServiceLogger(service: string, context?: LogContext): Logger {
+	return getLogger().child(context ? { service, ...context } : { service });
+}

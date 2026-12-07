@@ -2,7 +2,7 @@ import { fetchImageAsArrayBuffer, signDownloadUrlForKey } from '../../utils/asse
 import { CATALOG_BOX_PAD, percentBoxToTrim, type PercentBox } from '../../utils/bounding_box';
 import { cropJpegWithTrim } from '../../utils/cf_images.utils';
 import { getImageDimensions } from '../../utils/image.utils';
-import { Logger, createLogger } from '../../utils/logger.utils';
+import { getServiceLogger } from '../../utils/loggerContext';
 import { buildCatalogQuery } from './catalog_query';
 import {
 	CatalogHit,
@@ -42,8 +42,7 @@ export class CatalogService {
 	constructor(
 		private provider: CatalogSearchProvider,
 		private bucket: R2Bucket,
-		private images: ImagesBinding,
-		private log: Logger
+		private images: ImagesBinding
 	) {}
 
 	async searchFromR2(params: CatalogSearchFromR2Params): Promise<CatalogSearchResult> {
@@ -54,7 +53,7 @@ export class CatalogService {
 			pattern: params.pattern,
 			label: params.label,
 		});
-		const log = this.log.child({
+		const log = getServiceLogger('catalog', {
 			image_key: imageKey,
 			query: queryUsed,
 			provider: this.provider.name,
@@ -122,12 +121,10 @@ export class CatalogService {
 	}
 }
 
-export const createCatalogService = (envBindings: Env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({ service: 'catalog' });
+export const createCatalogService = (envBindings: Env) => {
 	return new CatalogService(
 		createCatalogSearchProvider(envBindings),
 		envBindings.OUTFIT_PHOTOS_BUCKET,
-		envBindings.IMAGES,
-		logger
+		envBindings.IMAGES
 	);
 };

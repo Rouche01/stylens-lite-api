@@ -1,5 +1,6 @@
 import type { ClothingItem } from '../../../types';
 import { reconcileClosetAppearance } from '../../../utils/closet_appearance';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import { closetMatchProbeFromPrepared } from '../encode/probeEmbed';
 import type { PreparedClosetCrop } from '../encode/cropEncoder';
 import type { IdentityDecision } from '../decide/policy';
@@ -70,9 +71,10 @@ async function commitCreatedItem(
 		subcategory: params.item.subcategory,
 		cropColor: opts.prepared?.crop_color ?? null,
 	});
+	const log = getServiceLogger('outfit_identity');
 	// Hygiene ignore ≡ createGate junk — never persist a rescued display name as a tile.
 	if (appearance.outcome === 'ignore') {
-		deps.log.warn('closet_item_ignored', {
+		log.warn('closet_item_ignored', {
 			outfit_id: params.outfitId,
 			reason: 'ignored_unusable_box',
 			label: params.item.label,
@@ -110,7 +112,7 @@ async function commitCreatedItem(
 				prepared: opts.prepared,
 			});
 		}
-		deps.log.info('outfit_identity_created', {
+		log.info('outfit_identity_created', {
 			outfit_id: params.outfitId,
 			closet_item_id: closetItem.id,
 			reason: decision.reason,
@@ -125,7 +127,7 @@ async function commitCreatedItem(
 			appearance_outcome: appearance.outcome,
 		});
 		if (appearance.reconciled) {
-			deps.log.info('closet_appearance_reconciled', {
+			log.info('closet_appearance_reconciled', {
 				outfit_id: params.outfitId,
 				closet_item_id: closetItem.id,
 				extract_label: params.item.label,
@@ -155,7 +157,7 @@ async function commitCreatedItem(
 			opts.prepared
 		);
 	} catch (err) {
-		deps.log.warn(
+		log.warn(
 			'outfit_identity_d1_failed',
 			{ closet_item_id: closetItemId, outfit_id: params.outfitId },
 			err
@@ -190,10 +192,9 @@ export async function indexCommittedItem(
 				userId: params.userId,
 				category: params.category,
 				closetItemId: params.closetItemId,
-				log: deps.log,
 			});
 		} catch (err) {
-			deps.log.warn(
+			getServiceLogger('outfit_identity').warn(
 				'outfit_identity_index_upsert_failed',
 				{ closet_item_id: params.closetItemId },
 				err

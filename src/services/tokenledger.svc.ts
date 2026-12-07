@@ -1,4 +1,5 @@
-import { Logger, createLogger, serializeError } from '../utils/logger.utils';
+import { serializeError, type Logger } from '../utils/logger.utils';
+import { getServiceLogger } from '../utils/loggerContext';
 import { scheduleBackground, type WaitUntil } from '../utils/executionContext';
 
 const DEFAULT_PROJECT = 'stylens';
@@ -56,9 +57,12 @@ export class TokenledgerServiceImpl implements TokenledgerService {
 	constructor(
 		private baseUrl: string,
 		private ingestSecret: string,
-		private log: Logger,
 		private waitUntil?: WaitUntil
 	) {}
+
+	private get log(): Logger {
+		return getServiceLogger('tokenledger');
+	}
 
 	ingestFromResponse(input: TokenledgerFromResponseInput): void {
 		this.schedule(() => this.postFromResponse(input));
@@ -169,7 +173,6 @@ export class TokenledgerServiceImpl implements TokenledgerService {
  */
 export const createTokenledgerService = (
 	env: Env,
-	log?: Logger,
 	opts?: { waitUntil?: WaitUntil }
 ): TokenledgerService | null => {
 	const baseUrl = env.TOKENLEDGER_URL?.trim().replace(/\/+$/, '');
@@ -178,6 +181,5 @@ export const createTokenledgerService = (
 		return null;
 	}
 
-	const logger = (log ?? createLogger({ env: env.ENV_NAME })).child({ service: 'tokenledger' });
-	return new TokenledgerServiceImpl(baseUrl, ingestSecret, logger, opts?.waitUntil);
+	return new TokenledgerServiceImpl(baseUrl, ingestSecret, opts?.waitUntil);
 };

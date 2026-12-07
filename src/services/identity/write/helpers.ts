@@ -7,6 +7,7 @@ import {
 	ExtractionConfidence,
 } from '../../../types';
 import type { ClosetCatalogNotifyItem } from '../../../utils/closet_browse';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import type { IdentityCreateReason } from '../decide/policy';
 import type { PreparedClosetCrop } from '../encode/cropEncoder';
 import { identityProbeFromPrepared } from '../encode/probeEmbed';
@@ -93,7 +94,7 @@ export async function enqueueVectorRepair(
 	try {
 		await deps.repairQueue.send(job);
 	} catch (err) {
-		deps.log.warn(
+		getServiceLogger('outfit_identity').warn(
 			'closet_vector_repair_enqueue_failed',
 			{
 				closet_item_id: 'closetItemId' in job ? job.closetItemId : undefined,
@@ -114,7 +115,7 @@ export async function notifyCatalog(
 	try {
 		await deps.catalog.notify({ userId, outfitId, items });
 	} catch (err) {
-		deps.log.warn(
+		getServiceLogger('outfit_identity').warn(
 			'closet_catalog_broadcast_failed',
 			{ user_id: userId, outfit_id: outfitId },
 			err

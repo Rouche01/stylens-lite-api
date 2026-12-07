@@ -41,7 +41,6 @@ const backfillClosetAppearanceHandler: RequestHandler<ApiRequest> = async (reque
 			closet: createClosetDB(env.GOSTYLENS_DB),
 			userId,
 			dryRun: body.dryRun !== false,
-			log: request.log,
 		});
 
 		return new Response(JSON.stringify({ ok: true, ...result }), {

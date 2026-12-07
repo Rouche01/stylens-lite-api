@@ -1,4 +1,3 @@
-import type { Logger } from 'utils/logger.utils';
 import { FAL_MODELS, FalHttpError, falPostJson } from '../fal';
 import { GroundingError, GroundingInput, GroundingProvider, GroundingResult } from './base.provider';
 import { collectGroundingBoxes, pickGroundedPercentBox } from './boxes';
@@ -8,10 +7,7 @@ const FLORENCE = FAL_MODELS.grounding;
 export class FlorenceGroundingProvider implements GroundingProvider {
 	readonly name = 'fal-florence-2';
 
-	constructor(
-		private apiKey: string,
-		private log?: Logger
-	) {}
+	constructor(private apiKey: string) {}
 
 	async groundPhrase(input: GroundingInput): Promise<GroundingResult | null> {
 		const apiKey = this.apiKey?.trim();
@@ -27,7 +23,6 @@ export class FlorenceGroundingProvider implements GroundingProvider {
 				model: FLORENCE.model,
 				useCase: FLORENCE.useCase,
 				signal: input.signal,
-				log: this.log,
 				body: {
 					image_url: input.imageUrl,
 					text_input: input.prompt,

@@ -110,9 +110,9 @@ export default {
 						} catch (err) {
 							log.warn('posthog_flag_definitions_refresh_failed', {}, err);
 						}
-						await enqueueClosetVectorBackfillScan(env.CLOSET_IDENTITY_QUEUE, log);
-						await runActivationD0Job(env, ctx, log);
-						await runDailyStyleNudgeJob(env, ctx, log);
+						await enqueueClosetVectorBackfillScan(env.CLOSET_IDENTITY_QUEUE);
+						await runActivationD0Job(env, ctx);
+						await runDailyStyleNudgeJob(env, ctx);
 					} catch (err) {
 						getLogger().error('scheduled_handler_failed', { cron: controller.cron }, err);
 						throw err;

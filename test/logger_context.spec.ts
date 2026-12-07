@@ -5,6 +5,7 @@ import {
 	enrichLogger,
 	getLogger,
 	getOptionalLogger,
+	getServiceLogger,
 	runWithLogger,
 	withLogContext,
 } from '../src/utils/loggerContext';
@@ -212,5 +213,37 @@ describe('loggerContext', () => {
 				job: 'standalone',
 			})
 		);
+	});
+
+	it('getServiceLogger inherits ALS correlation fields without mutating the ambient slot for callees', () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { sink, logs } = createTestSink();
+		const root = createLogger({ env: 'dev', sink, context: { request_id: 'req-svc' } });
+
+		runWithLogger(root, () => {
+			withLogContext({ identity_run_id: 'run-42' }, () => {
+				const outerLog = getServiceLogger('garment_face', { face: 'packshot' });
+				outerLog.warn('outer_service_event');
+
+				// Downstream service gets its own service tag and never inherits outer layer-local fields.
+				const innerLog = getServiceLogger('fal', { endpoint: 'fal-ai/nano-banana-2/edit' });
+				innerLog.warn('inner_service_event');
+			});
+		});
+
+		expect(logs).toHaveLength(2);
+		expect(logs[0]?.attributes).toMatchObject({
+			request_id: 'req-svc',
+			identity_run_id: 'run-42',
+			service: 'garment_face',
+			face: 'packshot',
+		});
+		expect(logs[1]?.attributes).toMatchObject({
+			request_id: 'req-svc',
+			identity_run_id: 'run-42',
+			service: 'fal',
+			endpoint: 'fal-ai/nano-banana-2/edit',
+		});
+		expect(logs[1]?.attributes.face).toBeUndefined();
 	});
 });

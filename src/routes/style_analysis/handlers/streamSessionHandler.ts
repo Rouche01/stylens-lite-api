@@ -36,7 +36,7 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 				await styleAnalysisDB.addMessage({ role: 'assistant', sessionId, content: completeText });
 
 				// Trigger FCM push notification to the user in the background (to test push notifications)
-				const pushService = createPushService(env, request.log);
+				const pushService = createPushService(env);
 				pushService.sendPushNotificationInBackground(
 					request.user.dbId,
 					'Style Advice Ready',

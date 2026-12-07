@@ -1,5 +1,5 @@
-import { env } from 'cloudflare:workers';
-import { createLogger, Logger, serializeError } from './logger.utils';
+import { serializeError } from './logger.utils';
+import { getServiceLogger } from './loggerContext';
 
 const DEFAULT_R2_GET_ATTEMPTS = 3;
 const DEFAULT_R2_GET_DELAY_MS = 80;
@@ -117,12 +117,12 @@ async function headObject(bucket: R2Bucket, key: string): Promise<R2Object | nul
 export async function waitForImages(
 	bucket: R2Bucket,
 	keys: string[],
-	options: { timeoutMs?: number; intervalMs?: number; log?: Logger } = {}
+	options: { timeoutMs?: number; intervalMs?: number } = {}
 ): Promise<void> {
 	if (keys.length === 0) return;
 
-	const { timeoutMs = 15000, intervalMs = 1000, log } = options;
-	const logger = (log ?? createLogger({ env: env.ENV_NAME })).child({ service: 'r2' });
+	const { timeoutMs = 15000, intervalMs = 1000 } = options;
+	const logger = getServiceLogger('r2');
 	const startTime = Date.now();
 	const remainingKeys = new Set(keys);
 	const lastErrors = new Map<string, string>();

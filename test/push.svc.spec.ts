@@ -2,7 +2,6 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { describe, expect, it, vi } from 'vitest';
 import { isStaleFcmToken, PushService } from '../src/services/push.svc';
 import type { PushTokensDB } from '../src/db';
-import { createLogger } from '../src/utils/logger.utils';
 import { runWithExecutionContext } from '../src/utils/executionContext';
 
 describe('isStaleFcmToken', () => {
@@ -66,7 +65,7 @@ describe('isStaleFcmToken', () => {
 describe('PushService.sendPushNotificationInBackground', () => {
 	it('schedules background send via ambient ExecutionContext', async () => {
 		const pushTokensDB = { getTokensByUserId: vi.fn(async () => []) } as unknown as PushTokensDB;
-		const svc = new PushService(pushTokensDB, undefined, createLogger({ env: 'dev' }));
+		const svc = new PushService(pushTokensDB, '');
 		let completed = false;
 		const sendSpy = vi.spyOn(svc, 'sendPushNotification').mockImplementation(async () => {
 			await new Promise((r) => setTimeout(r, 15));

@@ -19,7 +19,8 @@ import {
 import { runClosetIdentityProgress } from './identity/notify/progress';
 import { createRealtimeService } from './realtime.svc';
 import { scheduleBackground } from '../utils/executionContext';
-import { Logger, createLogger } from '../utils/logger.utils';
+import type { Logger } from '../utils/logger.utils';
+import { getServiceLogger } from '../utils/loggerContext';
 import { FeatureFlags } from '../config/featureFlags';
 import { isFeatureFlagEnabledForAuthId } from './featureFlagGate.svc';
 
@@ -84,9 +85,12 @@ export class ClassificationService {
 		private voltmem: VoltMemService | null = null,
 		private avatarService: AvatarService | null = null,
 		private identityEnqueue: ClosetIdentityEnqueue | null = null,
-		private log: Logger = createLogger({ env: 'dev' }),
 		private closetBrowseEnabled: ClosetBrowseGate | null = null
 	) { }
+
+	private get log(): Logger {
+		return getServiceLogger('classification');
+	}
 
 	/**
 	 * Extracts R2 image keys from a message, falling back to URLs if keys are unavailable.
@@ -454,18 +458,15 @@ export const createClassificationService = (database: D1Database, env?: Env) => 
 		? {
 				enqueue: (params) => {
 					const closet = createClosetDB(env.GOSTYLENS_DB);
-					const log = createLogger({ env: env.ENV_NAME });
 					return enqueueClosetIdentityFromClassification({
 						queue: env.CLOSET_IDENTITY_QUEUE,
 						closet,
-						log,
 						...params,
 						syncProgress: (userId) =>
 							runClosetIdentityProgress({
 								userId,
 								closet,
 								realtime: createRealtimeService(),
-								log,
 								queue: env.CLOSET_IDENTITY_QUEUE,
 								scheduleOnRetry: true,
 							}),
@@ -476,14 +477,12 @@ export const createClassificationService = (database: D1Database, env?: Env) => 
 	const closetBrowseEnabled: ClosetBrowseGate | null = env
 		? (authId) => isFeatureFlagEnabledForAuthId(FeatureFlags.closetBrowse, authId, env)
 		: null;
-	const log = createLogger({ env: env?.ENV_NAME ?? 'dev' }).child({ service: 'classification' });
 	return new ClassificationService(
 		llmService,
 		styleAnalysisDB,
 		voltmem,
 		avatarService,
 		identityEnqueue,
-		log,
 		closetBrowseEnabled
 	);
 };

@@ -27,7 +27,7 @@ const embedClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'userId and category are both required to upsert');
 		}
 
-		const identityService = createOutfitIdentityService(env, request.log);
+		const identityService = createOutfitIdentityService(env);
 		const crop = {
 			imageKey: parsed.imageKey,
 			boundingBox: parsed.boundingBox,

@@ -23,6 +23,7 @@ import { closetMatchProbeFromPrepared } from '../src/services/identity/encode/pr
 import type { PreparedClosetCrop, QueryClosetCropMatch } from '../src/services/identity/encode/cropEncoder';
 import type { ClosetItem, ClosetItemMatch, ClosetItemMatchWithOutfit, Outfit } from '../src/db/closet';
 import type { LogContext, Logger } from '../src/utils/logger.utils';
+import { getLogger, runWithLogger } from '../src/utils/loggerContext';
 import { closetItemVectorId } from '../src/services/identity/encode/vectorize.store';
 
 const BOX = { x: 20, y: 15, width: 40, height: 35 };
@@ -544,27 +545,32 @@ describe('OutfitIdentityProcessor', () => {
 		expect(harness.identity.prepares).toBe(1);
 	});
 
-	it('includes identity_run_id on per-item decision logs and encode query params', async () => {
+	it('includes identity_run_id on per-item decision logs and downstream encoder logs via ALS', async () => {
 		const { log, events } = capturingLogger();
-		const queryLogs: Array<Logger | undefined> = [];
 		const harness = createHarness({
 			neighbors: [neighbor({ identity_score: 0.77 })],
-			log,
 		});
 		const originalQuery = harness.identity.queryPreparedCrop;
 		harness.identity.queryPreparedCrop = async (prepared, params = {}) => {
-			queryLogs.push(params.log);
+			getLogger().info('test_query_probe');
 			return originalQuery(prepared, params);
 		};
 
-		await harness.processor.process({
-			userId: 'u1',
-			imageUrl: 'https://img/test.jpg',
-			imageKey: 'users/u1/test.jpg',
-			identityRunId: 'run-breadcrumbs-1',
-		});
+		await runWithLogger(log, () =>
+			harness.processor.process({
+				userId: 'u1',
+				imageUrl: 'https://img/test.jpg',
+				imageKey: 'users/u1/test.jpg',
+				identityRunId: 'run-breadcrumbs-1',
+			})
+		);
 
-		expect(queryLogs[0]).toBeTruthy();
+		const probe = events.find((e) => e.message === 'test_query_probe');
+		expect(probe?.context).toMatchObject({
+			identity_run_id: 'run-breadcrumbs-1',
+			user_id: 'u1',
+			image_key: 'users/u1/test.jpg',
+		});
 		const ask = events.find((e) => e.message === 'outfit_identity_ask');
 		expect(ask?.context).toMatchObject({
 			identity_run_id: 'run-breadcrumbs-1',
@@ -1770,7 +1776,6 @@ function createHarness(options: {
 		{ extractOutfitItems: async () => extraction },
 		identity as never,
 		closet,
-		options.log ?? silentLogger(),
 		{ timeoutMs: 0, pollMs: 0, now: Date.now, sleep: async () => {} },
 		{
 			schedule: async (userId) => {

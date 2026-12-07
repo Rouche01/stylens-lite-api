@@ -51,7 +51,7 @@ const sendPushNotificationHandler: RequestHandler = async (request) => {
 			return error(404, 'User not found');
 		}
 
-		const pushService = createPushService(env, request.log);
+		const pushService = createPushService(env);
 		const result = await pushService.sendPushNotification(
 			body.userId,
 			body.title.trim(),

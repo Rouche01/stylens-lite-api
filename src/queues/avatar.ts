@@ -1,12 +1,12 @@
 import { createAvatarService, type AvatarGenerationJob } from '../services/avatar';
-import type { Logger } from '../utils/logger.utils';
+import { getLogger } from '../utils/loggerContext';
 
 export async function handleAvatarGenerationQueue(
 	batch: MessageBatch<AvatarGenerationJob>,
-	env: Env,
-	log: Logger
+	env: Env
 ): Promise<void> {
-	const avatarService = createAvatarService(env, log);
+	const log = getLogger();
+	const avatarService = createAvatarService(env);
 
 	for (const message of batch.messages) {
 		const body = message.body;

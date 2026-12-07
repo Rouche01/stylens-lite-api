@@ -53,7 +53,7 @@ const searchCatalogHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'boundingBox must include numeric x, y, width, height (percents 0-100)');
 		}
 
-		const catalogService = createCatalogService(env, request.log);
+		const catalogService = createCatalogService(env);
 		const result = await catalogService.searchFromR2({
 			imageKey,
 			boundingBox,

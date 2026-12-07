@@ -127,7 +127,6 @@ describe('runClosetIdentityProgress', () => {
 			userId: 'u1',
 			closet,
 			realtime,
-			log: silentLogger(),
 			nowMs: NOW,
 			queue,
 			scheduleOnRetry: true,
@@ -155,7 +154,6 @@ describe('runClosetIdentityProgress', () => {
 			userId: 'u1',
 			closet,
 			realtime,
-			log: silentLogger(),
 			nowMs: NOW,
 		});
 
@@ -177,7 +175,6 @@ describe('runClosetIdentityProgress', () => {
 			userId: 'u1',
 			closet,
 			realtime,
-			log: silentLogger(),
 			nowMs: NOW,
 			queue,
 			scheduleOnRetry: true,
@@ -201,7 +198,6 @@ describe('runClosetIdentityProgress', () => {
 			userId: 'u1',
 			closet,
 			realtime: memoryRealtime(),
-			log: silentLogger(),
 			nowMs: NOW,
 			queue,
 			scheduleOnRetry: false,
@@ -225,7 +221,6 @@ describe('runClosetIdentityProgress', () => {
 			userId: 'u1',
 			closet,
 			realtime,
-			log: silentLogger(),
 			nowMs: NOW,
 		});
 

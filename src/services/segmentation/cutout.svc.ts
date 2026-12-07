@@ -2,7 +2,7 @@ import { cropJpegWithTrim, orientImageJpeg } from '../../utils/cf_images.utils';
 import { percentBoxToTrim } from '../../utils/bounding_box';
 import { signDownloadUrlForKey } from '../../utils/assets.utils';
 import { getImageDimensions } from '../../utils/image.utils';
-import { Logger, createLogger } from '../../utils/logger.utils';
+import { getServiceLogger } from '../../utils/loggerContext';
 import { FAL_SAM3_MODEL } from '../fal';
 import { BoxPx, SegmentProvider, createSegmentProvider } from './providers';
 import {
@@ -89,13 +89,12 @@ export class CutoutService {
 	constructor(
 		private provider: SegmentProvider,
 		private bucket: R2Bucket,
-		private images: ImagesBinding,
-		private log: Logger
+		private images: ImagesBinding
 	) {}
 
 	async cutoutFromR2(params: CutoutFromR2Params): Promise<CutoutResult> {
 		const { imageKey, boundingBox, label, signal } = params;
-		const log = this.log.child({ image_key: imageKey, provider: this.provider.name });
+		const log = getServiceLogger('cutout', { image_key: imageKey, provider: this.provider.name });
 
 		if (!label?.trim() && !boundingBox) {
 			throw new Error('label and/or boundingBox is required');
@@ -197,7 +196,7 @@ export class CutoutService {
 	 */
 	async cutoutFaceFromR2(params: FaceCutoutFromR2Params): Promise<FaceCutoutResult> {
 		const { imageKey, boundingBox, label, category, signal } = params;
-		const log = this.log.child({ image_key: imageKey, provider: this.provider.name, face: true });
+		const log = getServiceLogger('cutout', { image_key: imageKey, provider: this.provider.name, face: true });
 
 		if (!boundingBox) {
 			throw new Error('cutoutFaceFromR2 requires boundingBox');
@@ -326,12 +325,10 @@ export class CutoutService {
 	}
 }
 
-export const createCutoutService = (envBindings: Env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({ service: 'cutout' });
+export const createCutoutService = (envBindings: Env) => {
 	return new CutoutService(
-		createSegmentProvider(envBindings, logger),
+		createSegmentProvider(envBindings),
 		envBindings.OUTFIT_PHOTOS_BUCKET,
-		envBindings.IMAGES,
-		logger
+		envBindings.IMAGES
 	);
 };

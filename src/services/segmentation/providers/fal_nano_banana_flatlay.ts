@@ -1,5 +1,4 @@
 import { fetchImageAsArrayBuffer } from '../../../utils/assets.utils';
-import type { Logger } from '../../../utils/logger.utils';
 import { resolvePackshotStudioBackground } from '../../../utils/packshot_background';
 import { FAL_MODELS, FalHttpError, falPostJson } from '../../fal';
 import { SegmentError } from './base.provider';
@@ -157,10 +156,9 @@ export async function falNanoBananaFlatlay(params: {
 	meanLuma?: number | null;
 	category?: string | null;
 	subcategory?: string | null;
-	log?: Logger;
 	signal?: AbortSignal;
 }): Promise<{ pngBytes: Uint8Array; model: string }> {
-	const { apiKey, imageUrl, label, color, meanLuma, category, subcategory, log, signal } = params;
+	const { apiKey, imageUrl, label, color, meanLuma, category, subcategory, signal } = params;
 	if (!apiKey?.trim()) {
 		throw new SegmentError('FAL_KEY is not set');
 	}
@@ -176,7 +174,6 @@ export async function falNanoBananaFlatlay(params: {
 			endpoint: PACKSHOT.endpoint,
 			model,
 			useCase: PACKSHOT.useCase,
-			log,
 			signal,
 			body: {
 				prompt: flatlayPromptForGarment({ label, color, meanLuma, category, subcategory }),

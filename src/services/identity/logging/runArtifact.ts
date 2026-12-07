@@ -6,7 +6,7 @@
  * `.cursor/identity_runs/<identity_run_id>.json`. Fail-open if the sink is down.
  */
 
-import type { Logger } from '../../../utils/logger.utils';
+import { getLogger } from '../../../utils/loggerContext';
 import type { IdentityRunItemLogRow, IdentityRunItemSummary } from './runLogging';
 
 export const IDENTITY_RUN_SINK_DEFAULT_URL = 'http://127.0.0.1:8799/identity-runs';
@@ -77,7 +77,6 @@ export function shouldPersistIdentityRunArtifact(envName: string): boolean {
 export async function persistIdentityRunArtifact(params: {
 	envName: string;
 	artifact: IdentityRunArtifact;
-	log?: Logger;
 	sinkUrl?: string;
 	fetchImpl?: typeof fetch;
 }): Promise<{ ok: boolean; reason?: string }> {
@@ -87,6 +86,7 @@ export async function persistIdentityRunArtifact(params: {
 
 	const url = params.sinkUrl?.trim() || IDENTITY_RUN_SINK_DEFAULT_URL;
 	const doFetch = params.fetchImpl ?? fetch;
+	const log = getLogger();
 
 	try {
 		const res = await doFetch(url, {
@@ -95,19 +95,19 @@ export async function persistIdentityRunArtifact(params: {
 			body: JSON.stringify(params.artifact),
 		});
 		if (!res.ok) {
-			params.log?.debug('identity_run_artifact_sink_http_error', {
+			log.debug('identity_run_artifact_sink_http_error', {
 				identity_run_id: params.artifact.identity_run_id,
 				status: res.status,
 			});
 			return { ok: false, reason: `http_${res.status}` };
 		}
-		params.log?.debug('identity_run_artifact_persisted', {
+		log.debug('identity_run_artifact_persisted', {
 			identity_run_id: params.artifact.identity_run_id,
 			sink_url: url,
 		});
 		return { ok: true };
 	} catch (err) {
-		params.log?.debug('identity_run_artifact_sink_unreachable', {
+		log.debug('identity_run_artifact_sink_unreachable', {
 			identity_run_id: params.artifact.identity_run_id,
 			sink_url: url,
 			error_message: err instanceof Error ? err.message : String(err),

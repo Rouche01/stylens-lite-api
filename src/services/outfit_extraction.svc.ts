@@ -11,7 +11,8 @@ import { normalizeOutfitBoundingBox } from 'utils/bounding_box';
 import { extractBoxAreaPercent, isPlausibleExtractBox, sanitizeExtractedItems } from 'utils/extract_box_hygiene';
 import { FlorenceGroundingProvider, GroundingProvider } from './grounding';
 import { sam3PromptCandidates } from './segmentation/sam3_prompt';
-import { Logger, createLogger } from 'utils/logger.utils';
+import { getServiceLogger } from 'utils/loggerContext';
+import type { Logger } from 'utils/logger.utils';
 
 export type ExtractOutfitItemParams = {
 	imageUrl: string;
@@ -30,13 +31,12 @@ export class OutfitExtractionService {
 		private llmService: LLMService,
 		private images: ImagesBinding,
 		private bucket: R2Bucket,
-		private grounding: GroundingProvider | null,
-		private log: Logger
+		private grounding: GroundingProvider | null
 	) {}
 
 	async extractOutfitItems(params: ExtractOutfitItemParams): Promise<OutfitExtractionResponse | null> {
 		const { imageUrl, signal } = params;
-		const log = this.log.child({ service: 'outfit_extraction' });
+		const log = getServiceLogger('outfit_extraction');
 
 		try {
 			const rawBuffer = await fetchImageAsArrayBuffer(imageUrl);
@@ -154,18 +154,16 @@ export class OutfitExtractionService {
 	}
 }
 
-export const createOutfitExtractionService = (envBindings: Env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({ service: 'outfit_extraction' });
+export const createOutfitExtractionService = (envBindings: Env) => {
 	const falKey = envBindings.FAL_KEY?.trim();
-	const grounding = falKey ? new FlorenceGroundingProvider(falKey, logger) : null;
+	const grounding = falKey ? new FlorenceGroundingProvider(falKey) : null;
 	if (!grounding) {
-		logger.warn('outfit_grounding_disabled', { reason: 'FAL_KEY is not set' });
+		getServiceLogger('outfit_extraction').warn('outfit_grounding_disabled', { reason: 'FAL_KEY is not set' });
 	}
 	return new OutfitExtractionService(
 		createLLMService({ useCase: ModelUseCase.OUTFIT_EXTRACTION, provider: ModelProvider.CLAUDE }),
 		envBindings.IMAGES,
 		envBindings.OUTFIT_PHOTOS_BUCKET,
-		grounding,
-		logger
+		grounding
 	);
 };

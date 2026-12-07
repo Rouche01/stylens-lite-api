@@ -1,5 +1,5 @@
 import { arrayBufferToBase64, fetchImageAsArrayBuffer, signDownloadUrlForKey } from '../../utils/assets.utils';
-import { Logger, createLogger } from '../../utils/logger.utils';
+import { getServiceLogger } from '../../utils/loggerContext';
 import { FAL_MODELS, FAL_TRYON_MODEL, FalHttpError, falPostJson } from '../fal';
 
 const TRYON = FAL_MODELS.tryon;
@@ -83,14 +83,13 @@ export class TryonService {
 	constructor(
 		private apiKey: string,
 		private bucket: R2Bucket,
-		private images: ImagesBinding,
-		private log: Logger
+		private images: ImagesBinding
 	) {}
 
 	async tryOnFromR2(params: TryOnFromR2Params): Promise<TryOnResult> {
 		const { avatarImageKey, garmentImageKey, clothType } = params;
 		const category = clothTypeToFashnCategory(clothType);
-		const log = this.log.child({
+		const log = getServiceLogger('tryon', {
 			avatar_image_key: avatarImageKey,
 			garment_image_key: garmentImageKey,
 			cloth_type: clothType,
@@ -123,7 +122,6 @@ export class TryonService {
 				endpoint: TRYON.endpoint,
 				model: TRYON.model,
 				useCase: TRYON.useCase,
-				log,
 				body: {
 					model_image: modelImageUrl,
 					garment_image: garmentDataUri,
@@ -176,12 +174,10 @@ export class TryonService {
 	}
 }
 
-export const createTryonService = (envBindings: Env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({ service: 'tryon' });
+export const createTryonService = (envBindings: Env) => {
 	return new TryonService(
 		envBindings.FAL_KEY,
 		envBindings.OUTFIT_PHOTOS_BUCKET,
-		envBindings.IMAGES,
-		logger
+		envBindings.IMAGES
 	);
 };

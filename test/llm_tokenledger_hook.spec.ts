@@ -310,7 +310,7 @@ describe('LLM provider Tokenledger hook', () => {
 		);
 
 		const ctx = createExecutionContext();
-		const tokenledger = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', createLogger({ env: 'dev' }));
+		const tokenledger = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret');
 		const provider = new OpenAIProvider('https://api.openai.com/v1', 'key', 'gpt-4.1-mini', {
 			tokenledger,
 			agent: 'style-analysis',

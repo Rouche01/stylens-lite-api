@@ -1,14 +1,13 @@
 import { env } from 'cloudflare:workers';
-import type { Logger } from 'utils/logger.utils';
 import { SegmentProvider } from './base.provider';
 import { FalSegmentProvider } from './fal.provider';
 
-export function createSegmentProvider(envBindings: Env = env, log?: Logger): SegmentProvider {
+export function createSegmentProvider(envBindings: Env = env): SegmentProvider {
 	const name = (envBindings.SAM_SEGMENT_PROVIDER || 'fal').toLowerCase();
 
 	switch (name) {
 		case 'fal':
-			return new FalSegmentProvider(envBindings.FAL_KEY, log);
+			return new FalSegmentProvider(envBindings.FAL_KEY);
 		default:
 			throw new Error(`Unsupported SAM_SEGMENT_PROVIDER: ${name}`);
 	}

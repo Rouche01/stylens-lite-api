@@ -96,7 +96,7 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 				image_key: imageKey,
 			});
 		}
-		const processed = await createOutfitIdentityService(env, request.log).process({
+		const processed = await createOutfitIdentityService(env).process({
 			userId,
 			imageUrl,
 			imageKey,
@@ -119,15 +119,11 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 
 		// Parity with closet_identity queue: smoke/admin sync extract also gets faces.
 		try {
-			await enqueueGarmentFacesForCreatedItems(
-				env,
-				{
-					userId,
-					imageKey,
-					items: processed.items,
-				},
-				request.log
-			);
+			await enqueueGarmentFacesForCreatedItems(env, {
+				userId,
+				imageKey,
+				items: processed.items,
+			});
 		} catch (err) {
 			request.log.warn('garment_face_enqueue_hook_failed', {
 				outfit_id: processed.outfit_id,
@@ -148,7 +144,6 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 		);
 		await persistIdentityRunArtifact({
 			envName: env.ENV_NAME,
-			log: request.log,
 			artifact: buildIdentityRunArtifact({
 				identity_run_id: identityRunId,
 				envName: env.ENV_NAME,

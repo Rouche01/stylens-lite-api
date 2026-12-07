@@ -1,5 +1,5 @@
 import type { ClosetDB } from '../../../db';
-import type { Logger } from '../../../utils/logger.utils';
+import { getLogger } from '../../../utils/loggerContext';
 import type { PushService } from '../../push.svc';
 
 export const DIGEST_SETTLE_SECONDS = 600;
@@ -70,9 +70,9 @@ export async function runClosetMatchDigest(params: {
 	userId: string;
 	closet: Pick<ClosetDB, 'countPendingMatches' | 'getMatchNotifyState' | 'markMatchNotified'>;
 	push: Pick<PushService, 'sendPushNotification'>;
-	log: Logger;
 	nowMs?: number;
 }): Promise<ClosetMatchDigestDecision> {
+	const log = getLogger();
 	const nowMs = params.nowMs ?? Date.now();
 	const pendingCount = await params.closet.countPendingMatches(params.userId);
 	const state = await params.closet.getMatchNotifyState(params.userId);
@@ -84,7 +84,7 @@ export async function runClosetMatchDigest(params: {
 	});
 
 	if (decision.action !== 'send') {
-		params.log.debug('closet_match_digest_skip', {
+		log.debug('closet_match_digest_skip', {
 			user_id: params.userId,
 			pending_count: pendingCount,
 			decision_action: decision.action,
@@ -97,19 +97,19 @@ export async function runClosetMatchDigest(params: {
 	const message = closetMatchDigestNotification(pendingCount);
 	await params.push.sendPushNotification(params.userId, message.title, message.body, message.data);
 	await params.closet.markMatchNotified(params.userId, nowMs);
-	params.log.info('closet_match_digest_sent', {
+	log.info('closet_match_digest_sent', {
 		user_id: params.userId,
 		pending_count: pendingCount,
 	});
 	return decision;
 }
 
-export const createClosetMatchDigestScheduler = (envBindings: Env, log: Logger) => ({
+export const createClosetMatchDigestScheduler = (envBindings: Env) => ({
 	async schedule(userId: string): Promise<void> {
 		try {
 			await scheduleClosetMatchDigest(envBindings.CLOSET_MATCH_DIGEST_QUEUE, userId);
 		} catch (err) {
-			log.warn('closet_match_digest_enqueue_failed', { user_id: userId }, err);
+			getLogger().warn('closet_match_digest_enqueue_failed', { user_id: userId }, err);
 		}
 	},
 });

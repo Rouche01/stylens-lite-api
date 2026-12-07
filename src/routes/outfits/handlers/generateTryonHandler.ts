@@ -38,7 +38,7 @@ const generateTryonHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'clothType must be one of: upper, lower, overall, inner, outer');
 		}
 
-		const tryonService = createTryonService(env, request.log);
+		const tryonService = createTryonService(env);
 		const result = await tryonService.tryOnFromR2({
 			avatarImageKey,
 			garmentImageKey,

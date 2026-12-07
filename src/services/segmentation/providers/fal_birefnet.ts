@@ -1,5 +1,4 @@
 import { fetchImageAsArrayBuffer } from '../../../utils/assets.utils';
-import type { Logger } from '../../../utils/logger.utils';
 import { FAL_MODELS, FalHttpError, falPostJson } from '../../fal';
 import { SegmentError } from './base.provider';
 
@@ -49,10 +48,9 @@ function falFileToUrl(value: unknown): string | undefined {
 export async function falBirefnetMatte(params: {
 	apiKey: string;
 	imageUrl: string;
-	log?: Logger;
 	signal?: AbortSignal;
 }): Promise<Uint8Array> {
-	const { apiKey, imageUrl, log, signal } = params;
+	const { apiKey, imageUrl, signal } = params;
 	if (!apiKey?.trim()) {
 		throw new SegmentError('FAL_KEY is not set');
 	}
@@ -67,7 +65,6 @@ export async function falBirefnetMatte(params: {
 			endpoint: BIREFNET.endpoint,
 			model: BIREFNET.model,
 			useCase: BIREFNET.useCase,
-			log,
 			signal,
 			body: {
 				image_url: imageUrl,
