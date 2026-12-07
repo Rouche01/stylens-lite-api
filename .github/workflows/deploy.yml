@@ -103,7 +103,7 @@ jobs:
             
             if [ "$EXISTS" = "0" ]; then
               echo "⬆️ Applying migration: $MIGRATION_NAME"
-              npx --no-install wrangler d1 execute GOSTYLENS_DB --remote --env staging --file="$file"
+              bash scripts/apply-d1-migration-ci.sh "$file" --env staging
               
               # Record that the migration was applied
               npx --no-install wrangler d1 execute GOSTYLENS_DB --remote --env staging --command "INSERT INTO _migrations (name) VALUES ('$MIGRATION_NAME')"
@@ -159,7 +159,7 @@ jobs:
             
             if [ "$EXISTS" = "0" ]; then
               echo "⬆️ Applying migration: $MIGRATION_NAME"
-              npx --no-install wrangler d1 execute GOSTYLENS_DB --remote --file="$file"
+              bash scripts/apply-d1-migration-ci.sh "$file"
               
               # Record that the migration was applied
               npx --no-install wrangler d1 execute GOSTYLENS_DB --remote --command "INSERT INTO _migrations (name) VALUES ('$MIGRATION_NAME')"
