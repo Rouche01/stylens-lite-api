@@ -1,5 +1,6 @@
 import { createPostHogSink } from '../services/posthog.svc';
 import { createLogger } from '../utils/logger.utils';
+import { runWithExecutionContext } from '../utils/executionContext';
 import { handleAvatarGenerationQueue } from './avatar';
 import { handleClosetIdentityQueue, type ClosetIdentityQueueMessage } from './closetIdentity';
 import { handleClosetMatchDigestQueue } from './closetMatchDigest';
@@ -55,23 +56,25 @@ export async function dispatchQueue(
 	});
 
 	try {
-		if (isClosetMatchDigestQueue(batch.queue)) {
-			await handleClosetMatchDigestQueue(batch as MessageBatch<ClosetMatchDigestJob>, env, log);
-			return;
-		}
-		if (isClosetIdentityQueue(batch.queue)) {
-			await handleClosetIdentityQueue(batch as MessageBatch<ClosetIdentityQueueMessage>, env, log);
-			return;
-		}
-		if (isClosetGarmentFaceQueue(batch.queue)) {
-			await handleClosetGarmentFaceQueue(batch as MessageBatch<GarmentFaceJob>, env, log, ctx);
-			return;
-		}
-		if (isAvatarGenerationQueue(batch.queue)) {
-			await handleAvatarGenerationQueue(batch as MessageBatch<AvatarGenerationJob>, env, log);
-			return;
-		}
-		log.warn('unknown_queue', { queue: batch.queue });
+		await runWithExecutionContext(ctx, async () => {
+			if (isClosetMatchDigestQueue(batch.queue)) {
+				await handleClosetMatchDigestQueue(batch as MessageBatch<ClosetMatchDigestJob>, env, log);
+				return;
+			}
+			if (isClosetIdentityQueue(batch.queue)) {
+				await handleClosetIdentityQueue(batch as MessageBatch<ClosetIdentityQueueMessage>, env, log);
+				return;
+			}
+			if (isClosetGarmentFaceQueue(batch.queue)) {
+				await handleClosetGarmentFaceQueue(batch as MessageBatch<GarmentFaceJob>, env, log);
+				return;
+			}
+			if (isAvatarGenerationQueue(batch.queue)) {
+				await handleAvatarGenerationQueue(batch as MessageBatch<AvatarGenerationJob>, env, log);
+				return;
+			}
+			log.warn('unknown_queue', { queue: batch.queue });
+		});
 	} finally {
 		sink?.flush(ctx);
 	}

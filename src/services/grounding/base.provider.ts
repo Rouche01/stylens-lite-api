@@ -6,8 +6,6 @@ export type GroundingInput = {
 	imageWidth: number;
 	imageHeight: number;
 	signal?: AbortSignal;
-	/** When set, Tokenledger Fal ingest is scheduled via waitUntil. */
-	ctx?: ExecutionContext;
 };
 
 export type GroundingResult = {

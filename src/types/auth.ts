@@ -4,7 +4,6 @@ import { Logger } from "utils/logger.utils";
 export type ApiRequest = IRequest & {
 	log: Logger;
 	isAdmin?: boolean;
-	ctx?: ExecutionContext;
 };
 
 export const AppRoles = {

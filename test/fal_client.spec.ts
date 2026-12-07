@@ -1,3 +1,4 @@
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
 	FAL_MODELS,
@@ -8,8 +9,9 @@ import {
 } from '../src/services/fal';
 import { falBirefnetMatte } from '../src/services/segmentation/providers/fal_birefnet';
 import { SegmentError } from '../src/services/segmentation/providers/base.provider';
-import { shouldExportLogToPostHog } from '../src/utils/logger.utils';
-import type { TokenledgerService } from '../src/services/tokenledger.svc';
+import { shouldExportLogToPostHog, createLogger } from '../src/utils/logger.utils';
+import { TokenledgerServiceImpl, type TokenledgerService } from '../src/services/tokenledger.svc';
+import { runWithExecutionContext } from '../src/utils/executionContext';
 
 /** Keep existing HTTP tests free of Tokenledger side effects. */
 const noLedger = { tokenledger: null as null };
@@ -204,37 +206,50 @@ describe('falPostJson', () => {
 			units: 1,
 			externalId: 'req_fal_1',
 			costUsd: undefined,
-			ctx: undefined,
 		});
 	});
 
-	it('forwards ExecutionContext to Tokenledger ingest', async () => {
+	it('schedules Tokenledger Fal ingest via ambient ExecutionContext', async () => {
+		const ingestCalls: Array<{ url: string; body: unknown }> = [];
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async () =>
-				new Response(JSON.stringify({ image: { url: 'https://example.com/m.png' }, request_id: 'req_ctx' }), {
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+				if (url.includes('/api/ingest')) {
+					await new Promise((r) => setTimeout(r, 15));
+					ingestCalls.push({ url, body: JSON.parse(String(init?.body ?? '{}')) });
+					return new Response(JSON.stringify({ ok: true }), { status: 200 });
+				}
+				return new Response(JSON.stringify({ image: { url: 'https://example.com/m.png' }, request_id: 'req_ctx' }), {
 					status: 200,
 					headers: { 'Content-Type': 'application/json' },
-				})
-			)
+				});
+			})
 		);
 
-		const ingestFal = vi.fn();
-		const waitUntil = vi.fn();
-		const ctx = { waitUntil } as unknown as ExecutionContext;
-		const tokenledger = { ingestFal, ingestFromResponse: vi.fn(), ingestEvent: vi.fn() } as unknown as TokenledgerService;
+		const ctx = createExecutionContext();
+		const tokenledger = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', createLogger({ env: 'dev' }));
 
-		await falPostJson({
-			apiKey: 'test-key',
-			endpoint: ENDPOINT,
+		await runWithExecutionContext(ctx, () =>
+			falPostJson({
+				apiKey: 'test-key',
+				endpoint: ENDPOINT,
+				model: 'fal-ai/sam2/image',
+				useCase: 'segment',
+				body: {},
+				tokenledger,
+			})
+		);
+
+		await waitOnExecutionContext(ctx);
+
+		expect(ingestCalls).toHaveLength(1);
+		expect(ingestCalls[0]!.body).toMatchObject({
+			provider: 'fal',
 			model: 'fal-ai/sam2/image',
-			useCase: 'segment',
-			body: {},
-			tokenledger,
-			ctx,
+			feature: 'segment',
+			externalId: 'req_ctx',
 		});
-
-		expect(ingestFal).toHaveBeenCalledWith(expect.objectContaining({ ctx }));
 	});
 
 	it('exports fal_request_ok on the PostHog info allowlist', () => {

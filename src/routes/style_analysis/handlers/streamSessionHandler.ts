@@ -26,14 +26,11 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			recentCount
 		});
 
-		const ctx = (request as any).ctx as ExecutionContext;
-
 		// Get streaming response
 		const stream = await styleAnalysisService.generateStyleAdviceStream({
 			sessionId,
 			userId: request.user.dbId,
 			messages,
-			ctx,
 			onComplete: async (completeText) => {
 				// Save the assistant response in the D1 DB
 				await styleAnalysisDB.addMessage({ role: 'assistant', sessionId, content: completeText });
@@ -44,8 +41,7 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 					request.user.dbId,
 					'Style Advice Ready',
 					'Your personalized style advice is ready!',
-					ctx,
-					{ link: `gostylens://session/${sessionId}`}
+					{ link: `gostylens://session/${sessionId}` }
 				);
 			}
 		});

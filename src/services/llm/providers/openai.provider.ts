@@ -131,9 +131,8 @@ export class OpenAIProvider implements ILLMProvider {
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
 		model?: string;
-		ctx?: ExecutionContext;
 	}): Promise<ReadableStream> {
-		const { sessionId, input, onComplete, signal, model, ctx } = params;
+		const { sessionId, input, onComplete, signal, model } = params;
 		const requestBody = {
 			model: model || this.model,
 			input: input.messages,
@@ -166,7 +165,6 @@ export class OpenAIProvider implements ILLMProvider {
 					response: payload,
 					agent: this.ingest.agent,
 					feature: this.ingest.feature,
-					ctx,
 				});
 			},
 			parser: (raw) => {

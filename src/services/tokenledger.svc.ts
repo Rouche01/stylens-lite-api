@@ -1,4 +1,5 @@
 import { Logger, createLogger, serializeError } from '../utils/logger.utils';
+import { scheduleBackground, type WaitUntil } from '../utils/executionContext';
 
 const DEFAULT_PROJECT = 'stylens';
 const DEFAULT_KEY_LABEL = 'stylens';
@@ -18,8 +19,6 @@ export type TokenledgerFromResponseInput = {
 	project?: string;
 	keyLabel?: string;
 	source?: string;
-	/** When set, schedules the POST via `waitUntil` so the Worker stays alive. */
-	ctx?: ExecutionContext;
 };
 
 /** Hand-built spend row for POST `/api/ingest` (Fal, images, embeds, …). */
@@ -37,7 +36,6 @@ export type TokenledgerEventIngestInput = {
 	project?: string;
 	keyLabel?: string;
 	source?: string;
-	ctx?: ExecutionContext;
 };
 
 /** Fal-specific alias; `ingestFal` always sets `provider: 'fal'`. */
@@ -58,29 +56,28 @@ export class TokenledgerServiceImpl implements TokenledgerService {
 	constructor(
 		private baseUrl: string,
 		private ingestSecret: string,
-		private log: Logger
+		private log: Logger,
+		private waitUntil?: WaitUntil
 	) {}
 
 	ingestFromResponse(input: TokenledgerFromResponseInput): void {
-		this.schedule(input.ctx, () => this.postFromResponse(input));
+		this.schedule(() => this.postFromResponse(input));
 	}
 
 	ingestEvent(input: TokenledgerEventIngestInput): void {
-		this.schedule(input.ctx, () => this.postEvent(input));
+		this.schedule(() => this.postEvent(input));
 	}
 
 	ingestFal(input: TokenledgerFalIngestInput): void {
 		this.ingestEvent({ ...input, provider: 'fal' });
 	}
 
-	private schedule(ctx: ExecutionContext | undefined, run: () => Promise<void>): void {
+	private schedule(run: () => Promise<void>): void {
 		const promise = run().catch((err) => {
 			// Belt-and-suspenders: post* already catches; never reject into waitUntil.
 			this.log.warn('tokenledger_ingest_unhandled', serializeError(err), err);
 		});
-		if (ctx?.waitUntil) {
-			ctx.waitUntil(promise);
-		}
+		scheduleBackground(promise, this.waitUntil);
 	}
 
 	private async postFromResponse(input: TokenledgerFromResponseInput): Promise<void> {
@@ -170,7 +167,11 @@ export class TokenledgerServiceImpl implements TokenledgerService {
 /**
  * Soft-enable factory: returns null when URL or ingest secret are missing (local dogfood / prod off).
  */
-export const createTokenledgerService = (env: Env, log?: Logger): TokenledgerService | null => {
+export const createTokenledgerService = (
+	env: Env,
+	log?: Logger,
+	opts?: { waitUntil?: WaitUntil }
+): TokenledgerService | null => {
 	const baseUrl = env.TOKENLEDGER_URL?.trim().replace(/\/+$/, '');
 	const ingestSecret = env.TOKENLEDGER_INGEST_SECRET?.trim();
 	if (!baseUrl || !ingestSecret) {
@@ -178,5 +179,5 @@ export const createTokenledgerService = (env: Env, log?: Logger): TokenledgerSer
 	}
 
 	const logger = (log ?? createLogger({ env: env.ENV_NAME })).child({ service: 'tokenledger' });
-	return new TokenledgerServiceImpl(baseUrl, ingestSecret, logger);
+	return new TokenledgerServiceImpl(baseUrl, ingestSecret, logger, opts?.waitUntil);
 };

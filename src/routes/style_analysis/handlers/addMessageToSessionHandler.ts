@@ -23,7 +23,6 @@ const addMessageToSessionHandler: RequestHandler<ProvisionedAuthRequest> = async
 			return error(400, 'The message must contain either text content or an image');
 		}
 
-		const ctx = (request as any).ctx as ExecutionContext;
 		const styleAnalysisService = createStyleAnalysisService(env);
 
 		const result = await styleAnalysisService.addMessageToSession({
@@ -31,7 +30,6 @@ const addMessageToSessionHandler: RequestHandler<ProvisionedAuthRequest> = async
 			userId: request.user.dbId,
 			authId: request.user.authId,
 			message: body.message,
-			ctx
 		});
 
 		return new Response(JSON.stringify(result), {

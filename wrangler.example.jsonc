@@ -3,6 +3,7 @@
 	"name": "stylens-lite-api",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-10-11",
+	"compatibility_flags": ["nodejs_als"],
 	"observability": {
 		"enabled": true
 		// head_sampling_rate defaults to 1 (100% of requests). Lower per-env in production if log volume grows.
