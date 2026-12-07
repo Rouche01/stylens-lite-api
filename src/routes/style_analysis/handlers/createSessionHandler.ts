@@ -26,7 +26,6 @@ const createSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			return error(400, 'At least one valid user message with content or image is required to create a session');
 		}
 
-		const ctx = (request as any).ctx as ExecutionContext;
 		const styleAnalysisService = createStyleAnalysisService(env);
 
 		const sessionResult = await styleAnalysisService.createSession({
@@ -34,7 +33,6 @@ const createSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			authId: request.user.authId,
 			messages: body.messages,
 			title: body.title,
-			ctx
 		});
 
 		return new Response(

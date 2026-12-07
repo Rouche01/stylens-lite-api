@@ -43,8 +43,6 @@ router.all('*', () => error(404));
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-		(request as any).ctx = ctx;
-
 		const url = new URL(request.url);
 		const requestId = request.headers.get('cf-ray') ?? crypto.randomUUID();
 		const sessionId = request.headers.get('X-PostHog-Session-Id') ?? undefined;

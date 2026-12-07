@@ -14,6 +14,7 @@ import { env } from 'cloudflare:workers';
 import { RealtimeService, createRealtimeService } from './realtime.svc';
 import { createVoltMemService, type VoltMemService } from './voltmem.svc';
 import { createLogger } from '../utils/logger.utils';
+import { scheduleBackground } from '../utils/executionContext';
 import { readFreeTierEnvDefaults, resolveEffectiveLimits, type EffectiveLimits } from '../utils/effectiveLimits';
 
 export class StyleAnalysisService {
@@ -40,9 +41,8 @@ export class StyleAnalysisService {
 		authId?: string;
 		messages: MessageEntry[];
 		title?: string;
-		ctx?: ExecutionContext;
 	}) {
-		const { userId, authId, messages, title, ctx } = params;
+		const { userId, authId, messages, title } = params;
 		const limits = await this.getEffectiveLimits(userId);
 
 		// Check session count limit for the current period (trial window or UTC month)
@@ -64,7 +64,6 @@ export class StyleAnalysisService {
 			messages,
 			userId,
 			authId,
-			ctx
 		});
 
 		return sessionResult;
@@ -130,9 +129,8 @@ export class StyleAnalysisService {
 		userId: string;
 		authId?: string;
 		message: MessageEntry;
-		ctx?: ExecutionContext;
 	}) {
-		const { sessionId, userId, authId, message, ctx } = params;
+		const { sessionId, userId, authId, message } = params;
 		const session = await this.styleAnalysisDB.getSession(sessionId, userId);
 		if (!session) {
 			throw new Error('NOT_FOUND: Session not found or access denied');
@@ -173,7 +171,6 @@ export class StyleAnalysisService {
 		this.classificationService.postProcessEntryInBackground(
 			messageEntryId,
 			message,
-			ctx as ExecutionContext,
 			sessionId,
 			undefined,
 			userId,
@@ -280,18 +277,17 @@ export class StyleAnalysisService {
 		messages: MessageEntry[];
 		userId: string;
 		authId?: string;
-		ctx?: ExecutionContext;
 	}) {
-		const { sessionId, messageIds, title, messages, userId, authId, ctx } = params;
+		const { sessionId, messageIds, title, messages, userId, authId } = params;
 
 		if (!title) {
-			this.generateTitleInBackground({ sessionId, messages, ctx });
+			this.generateTitleInBackground({ sessionId, messages });
 		}
 
-		this.classifyMessagesInBackground({ sessionId, messageIds, messages, userId, authId, ctx });
+		this.classifyMessagesInBackground({ sessionId, messageIds, messages, userId, authId });
 
 		// Sync the has_reached_limit flag in the background for UI consistency
-		this.syncSessionLimitFlagInBackground({ userId, ctx });
+		this.syncSessionLimitFlagInBackground({ userId });
 	}
 
 	/**
@@ -300,9 +296,8 @@ export class StyleAnalysisService {
 	private generateTitleInBackground(params: {
 		sessionId: string;
 		messages: MessageEntry[];
-		ctx?: ExecutionContext;
 	}) {
-		const { sessionId, messages, ctx } = params;
+		const { sessionId, messages } = params;
 
 		const promise = (async () => {
 			try {
@@ -315,9 +310,7 @@ export class StyleAnalysisService {
 			}
 		})();
 
-		if (ctx?.waitUntil) {
-			ctx.waitUntil(promise);
-		}
+		scheduleBackground(promise);
 	}
 
 	/**
@@ -329,9 +322,8 @@ export class StyleAnalysisService {
 		messages: MessageEntry[];
 		userId: string;
 		authId?: string;
-		ctx?: ExecutionContext;
 	}) {
-		const { sessionId, messageIds, messages, userId, authId, ctx } = params;
+		const { sessionId, messageIds, messages, userId, authId } = params;
 
 		for (let i = 0; i < messages.length; i++) {
 			const message = messages[i];
@@ -343,7 +335,6 @@ export class StyleAnalysisService {
 			this.classificationService.postProcessEntryInBackground(
 				messageId,
 				message,
-				ctx as ExecutionContext,
 				sessionId,
 				previousMessage,
 				userId,
@@ -358,9 +349,8 @@ export class StyleAnalysisService {
 	 */
 	public syncSessionLimitFlagInBackground(params: {
 		userId: string;
-		ctx?: ExecutionContext;
 	}) {
-		const { userId, ctx } = params;
+		const { userId } = params;
 
 		const promise = (async () => {
 			try {
@@ -387,9 +377,7 @@ export class StyleAnalysisService {
 			}
 		})();
 
-		if (ctx?.waitUntil) {
-			ctx.waitUntil(promise);
-		}
+		scheduleBackground(promise);
 	}
 
 	/**

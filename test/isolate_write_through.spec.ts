@@ -15,7 +15,7 @@ describe('isolate write-through', () => {
 		const images = stubImages();
 		const { ctx, flush } = fakeCtx();
 
-		const response = await serveIsolatedItem(tileRequest({ x: '10', y: '20', w: '30', h: '40' }, ctx), {
+		const response = await serveIsolatedItem(tileRequest({ x: '10', y: '20', w: '30', h: '40' }), {
 			bucket,
 			images: images.binding,
 			waitUntil: (p) => ctx.waitUntil(p),
@@ -39,7 +39,7 @@ describe('isolate write-through', () => {
 		const query = { x: '10', y: '20', w: '30', h: '40' };
 		const derivedKey = await tileDerivedKey(query);
 
-		const response = await serveIsolatedItem(tileRequest(query, ctx), {
+		const response = await serveIsolatedItem(tileRequest(query), {
 			bucket,
 			images: images.binding,
 			waitUntil: (p) => ctx.waitUntil(p),
@@ -70,13 +70,13 @@ describe('isolate write-through', () => {
 		};
 		const query = { x: '10', y: '20', w: '30', h: '40' };
 
-		const first = await serveIsolatedItem(tileRequest(query, ctx), deps);
+		const first = await serveIsolatedItem(tileRequest(query), deps);
 		await flush();
 		expect(first.status).toBe(200);
 		const callsAfterMiss = images.calls.length;
 		expect(callsAfterMiss).toBeGreaterThan(0);
 
-		const second = await serveIsolatedItem(tileRequest(query, ctx), deps);
+		const second = await serveIsolatedItem(tileRequest(query), deps);
 		await flush();
 
 		expect(second.status).toBe(200);
@@ -95,11 +95,11 @@ describe('isolate write-through', () => {
 			waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p),
 		};
 
-		await serveIsolatedItem(tileRequest({ x: '10', y: '20', w: '30', h: '40' }, ctx), deps);
+		await serveIsolatedItem(tileRequest({ x: '10', y: '20', w: '30', h: '40' }), deps);
 		await flush();
 		expect(bucket.store.has(isolateOrientedKey(SOURCE_KEY)!)).toBe(true);
 
-		await serveIsolatedItem(tileRequest({ x: '50', y: '20', w: '30', h: '40' }, ctx), deps);
+		await serveIsolatedItem(tileRequest({ x: '50', y: '20', w: '30', h: '40' }), deps);
 		await flush();
 
 		expect(images.calls.filter((c) => c.kind === 'orient')).toHaveLength(1);
@@ -156,7 +156,6 @@ async function tileDerivedKey(query: { x: string; y: string; w: string; h: strin
 
 function tileRequest(
 	query: { key?: string; x?: string; y?: string; w?: string; h?: string },
-	ctx?: ExecutionContext,
 ): ApiRequest {
 	const log = {
 		debug() {},
@@ -179,7 +178,6 @@ function tileRequest(
 			...query,
 		},
 		log,
-		ctx,
 	} as unknown as ApiRequest;
 }
 

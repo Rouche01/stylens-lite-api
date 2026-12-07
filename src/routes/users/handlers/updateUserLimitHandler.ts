@@ -35,9 +35,8 @@ const updateUserLimitHandler: RequestHandler<AuthRequest> = async (request) => {
 		});
 
 		// Sync the has_reached_limit flag in the background so the mobile app UI reflects the change
-		const ctx = (request as any).ctx;
 		const styleAnalysisService = createStyleAnalysisService(env);
-		styleAnalysisService.syncSessionLimitFlagInBackground({ userId: body.userId, ctx });
+		styleAnalysisService.syncSessionLimitFlagInBackground({ userId: body.userId });
 
 		return new Response(JSON.stringify(updatedLimit), {
 			headers: { 'Content-Type': 'application/json' },

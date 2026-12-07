@@ -18,6 +18,7 @@ import {
 } from './identity/logging/runLogging';
 import { runClosetIdentityProgress } from './identity/notify/progress';
 import { createRealtimeService } from './realtime.svc';
+import { scheduleBackground } from '../utils/executionContext';
 import { Logger, createLogger } from '../utils/logger.utils';
 import { FeatureFlags } from '../config/featureFlags';
 import { isFeatureFlagEnabledForAuthId } from './featureFlagGate.svc';
@@ -238,7 +239,7 @@ export class ClassificationService {
 	}
 
 	/**
-	 * Post-processes a saved message entry in the background via ctx.waitUntil:
+	 * Post-processes a saved message entry in the background via the invocation's waitUntil:
 	 * classify → persist tags → VoltMem write-through → maybe enqueue avatar / closet identity.
 	 * @param previousMessage - Pass the previous message for context. Pass `null` to explicitly indicate
 	 *   no previous message exists. Pass `undefined` (or omit) to resolve from DB automatically.
@@ -248,13 +249,12 @@ export class ClassificationService {
 	async postProcessEntryInBackground(
 		entryId: string,
 		message: MessageEntry,
-		ctx: ExecutionContext,
 		sessionId?: string,
 		previousMessage?: MessageEntry | null,
 		userId?: string,
 		authId?: string
 	) {
-		ctx.waitUntil((async () => {
+		scheduleBackground((async () => {
 			try {
 				// null = caller knows there's no previous message, undefined = resolve from DB
 				let prevMsg: MessageEntry | undefined = previousMessage ?? undefined;

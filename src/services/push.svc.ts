@@ -1,6 +1,7 @@
 import { SignJWT, importPKCS8 } from 'jose';
 import { createPushTokensDB, PushTokensDB } from '../db';
 import { Logger, createLogger, maskToken } from 'utils/logger.utils';
+import { scheduleBackground } from '../utils/executionContext';
 
 const GOOGLE_OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_MESSAGING_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -348,14 +349,13 @@ export class PushService {
 	}
 
 	/**
-	 * Sends a push notification asynchronously in the background using ExecutionContext.waitUntil.
+	 * Sends a push notification asynchronously in the background using the invocation's waitUntil.
 	 * Catches and logs errors internally so route handlers do not need boilerplate try-catch.
 	 */
 	sendPushNotificationInBackground(
 		userId: string,
 		title: string,
 		body: string,
-		ctx?: ExecutionContext,
 		data?: Record<string, string>
 	): void {
 		const promise = (async () => {
@@ -366,9 +366,7 @@ export class PushService {
 			}
 		})();
 
-		if (ctx?.waitUntil) {
-			ctx.waitUntil(promise);
-		}
+		scheduleBackground(promise);
 	}
 }
 

@@ -6,6 +6,7 @@ import { getImageDimensions } from 'utils/image.utils';
 import { orientImageJpeg } from 'utils/cf_images.utils';
 import { parseIsolateCutout, parseIsolatePad, parseIsolateWidth } from 'utils/assets.utils';
 import { getR2ObjectBytes, r2BytesResponse } from 'utils/r2.utils';
+import { getWaitUntil } from 'utils/executionContext';
 import {
 	isolateDerivedKey,
 	isolateOrientedKey,
@@ -184,7 +185,7 @@ const getIsolatedItemHandler: RequestHandler<ApiRequest> = (request) =>
 	serveIsolatedItem(request, {
 		bucket: env.OUTFIT_PHOTOS_BUCKET,
 		images: env.IMAGES,
-		waitUntil: request.ctx ? (promise) => request.ctx!.waitUntil(promise) : undefined,
+		waitUntil: getWaitUntil(),
 	});
 
 export default getIsolatedItemHandler;
