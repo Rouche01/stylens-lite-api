@@ -1,16 +1,38 @@
 import { LLMProviderInput, LLMProviderOutputContent, MessageEntry, OpenAIContentBlock, OpenAILLMInput, OpenAILLMResponse, OpenAIMessage } from '../../../utils/types';
-import { regenerateSignedUrl } from '../../../utils/assets.utils';
-import { ILLMProvider } from './base.provider';
+import { fetchImageAsBase64, regenerateSignedUrl } from '../../../utils/assets.utils';
+import { ILLMProvider, type LLMProviderIngestOpts } from './base.provider';
 import { handleSSEStream } from '../../../utils/llm_stream.utils';
 
 export class OpenAIProvider implements ILLMProvider {
 	constructor(
 		private endpoint: string,
 		private apiKey: string,
-		private model: string
+		private model: string,
+		private ingest?: LLMProviderIngestOpts
 	) { }
 
-	async prepareMessagesForLLM(messages: MessageEntry[]): Promise<OpenAILLMInput> {
+	private async processImage(imgUrl: string, imageFormat: 'url' | 'base64'): Promise<OpenAIContentBlock> {
+		const freshSignedUrl = await regenerateSignedUrl(imgUrl);
+
+		if (imageFormat === 'base64') {
+			try {
+				const { base64, mediaType } = await fetchImageAsBase64(freshSignedUrl);
+				return {
+					type: 'input_image',
+					image_url: `data:${mediaType};base64,${base64}`,
+				};
+			} catch (e) {
+				console.error('Error fetching image for base64 conversion, falling back to url', e);
+			}
+		}
+
+		return {
+			type: 'input_image',
+			image_url: freshSignedUrl,
+		};
+	}
+
+	async prepareMessagesForLLM(messages: MessageEntry[], imageFormat: 'url' | 'base64' = 'url'): Promise<OpenAILLMInput> {
 		const processedMessages: OpenAIMessage[] = [];
 
 		for (const message of messages) {
@@ -23,11 +45,8 @@ export class OpenAIProvider implements ILLMProvider {
 
 				// Handle single image (legacy)
 				if (message.remoteImage) {
-					const freshSignedUrl = await regenerateSignedUrl(message.remoteImage.url);
-					content.push({
-						type: 'input_image',
-						image_url: freshSignedUrl,
-					});
+					const block = await this.processImage(message.remoteImage.url, imageFormat);
+					content.push(block);
 				}
 
 				// Handle multiple images
@@ -35,11 +54,8 @@ export class OpenAIProvider implements ILLMProvider {
 					for (const img of message.remoteImages) {
 						// Avoid duplication if the same image is in both
 						if (!message.remoteImage || message.remoteImage.url !== img.url) {
-							const freshSignedUrl = await regenerateSignedUrl(img.url);
-							content.push({
-								type: 'input_image',
-								image_url: freshSignedUrl,
-							});
+							const block = await this.processImage(img.url, imageFormat);
+							content.push(block);
 						}
 					}
 				}
@@ -98,6 +114,12 @@ export class OpenAIProvider implements ILLMProvider {
 		}
 
 		const data: OpenAILLMResponse = await response.json();
+		this.ingest?.tokenledger?.ingestFromResponse({
+			adapter: 'openai',
+			response: data,
+			agent: this.ingest.agent,
+			feature: this.ingest.feature,
+		});
 
 		// Get all outputs with message type, extract their content arrays, and flatten
 		return data.output?.filter((item) => item.type === 'message')?.flatMap((messageOutput) => messageOutput.content || []) || [];
@@ -109,8 +131,9 @@ export class OpenAIProvider implements ILLMProvider {
 		onComplete?: (completeStreamText: string) => Promise<void> | void;
 		signal?: AbortSignal;
 		model?: string;
+		ctx?: ExecutionContext;
 	}): Promise<ReadableStream> {
-		const { sessionId, input, onComplete, signal, model } = params;
+		const { sessionId, input, onComplete, signal, model, ctx } = params;
 		const requestBody = {
 			model: model || this.model,
 			input: input.messages,
@@ -137,10 +160,29 @@ export class OpenAIProvider implements ILLMProvider {
 			sessionId,
 			onComplete,
 			signal,
-			parser: (parsed) => ({
-				delta: (parsed.type === 'response.output_text.delta' && parsed.delta) ? parsed.delta : undefined,
-				isDone: parsed.type === 'response.output_text.done'
-			})
+			onIngest: (payload) => {
+				this.ingest?.tokenledger?.ingestFromResponse({
+					adapter: 'openai',
+					response: payload,
+					agent: this.ingest.agent,
+					feature: this.ingest.feature,
+					ctx,
+				});
+			},
+			parser: (raw) => {
+				const parsed = raw as {
+					type?: string;
+					delta?: string;
+					response?: unknown;
+				};
+
+				return {
+					delta: parsed.type === 'response.output_text.delta' && parsed.delta ? parsed.delta : undefined,
+					// Text completion for the client; usage arrives on response.completed.
+					isDone: parsed.type === 'response.output_text.done',
+					ingestPayload: parsed.type === 'response.completed' && parsed.response != null ? parsed.response : undefined,
+				};
+			},
 		});
 	}
 }

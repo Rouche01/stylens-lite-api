@@ -2,9 +2,30 @@ import { env } from 'cloudflare:workers';
 import { LLMContentItem, LLMInput, LLMProviderInput, LLMProviderOutputContent, MessageEntry } from '../utils/types';
 import { waitForImages } from '../utils/r2.utils';
 import { ModelUseCase, ModelConfigService, ModelProvider } from './model_config.svc';
-import { ILLMProvider } from './llm/providers/base.provider';
+import { ILLMProvider, type LLMProviderIngestOpts } from './llm/providers/base.provider';
 import { OpenAIProvider } from './llm/providers/openai.provider';
 import { ClaudeProvider } from './llm/providers/claude.provider';
+import { createTokenledgerService, type TokenledgerService } from './tokenledger.svc';
+
+/** Tokenledger `agent` tag for a model use case (call-site attribution). */
+export function tokenledgerAgentForUseCase(useCase: ModelUseCase): string {
+	switch (useCase) {
+		case ModelUseCase.CLASSIFICATION:
+			return 'classification';
+		case ModelUseCase.STYLE_ANALYSIS:
+			return 'style-analysis';
+		case ModelUseCase.TITLE_GENERATION:
+			return 'session-title';
+		case ModelUseCase.OUTFIT_EXTRACTION:
+			return 'outfit-extraction';
+		case ModelUseCase.AVATAR_FRAMING:
+			return 'avatar-framing';
+		default: {
+			const _exhaustive: never = useCase;
+			return String(_exhaustive);
+		}
+	}
+}
 
 export class LLMService {
 	constructor(
@@ -29,14 +50,39 @@ export class LLMService {
 		return textBlock?.text ?? null;
 	}
 
+	/**
+	 * Extracts and parses structured JSON from the provider-specific output blocks.
+	 * Cleans markdown code block wrappers (e.g. ```json ... ```) if present.
+	 */
+	static extractJSON<T>(content: LLMProviderOutputContent[]): T | null {
+		const text = this.extractText(content);
+		if (!text) return null;
+
+		let cleanedText = text.trim();
+		if (cleanedText.startsWith('```')) {
+			cleanedText = cleanedText
+				.replace(/^```(?:json)?\n?/i, '')
+				.replace(/\n?```$/, '')
+				.trim();
+		}
+
+		try {
+			return JSON.parse(cleanedText) as T;
+		} catch (error) {
+			console.error('Failed to parse structured JSON from LLM response:', error, '\nRaw response was:', text);
+			return null;
+		}
+	}
+
 	async generateStreamingResponse(
 		sessionId: string,
 		input: LLMProviderInput,
 		onComplete?: (completeStreamText: string) => Promise<void> | void,
 		signal?: AbortSignal,
 		model?: string,
+		ctx?: ExecutionContext,
 	): Promise<ReadableStream> {
-		return this.provider.generateStreamingResponse({ sessionId, input, onComplete, signal, model });
+		return this.provider.generateStreamingResponse({ sessionId, input, onComplete, signal, model, ctx });
 	}
 
 	messageEntryToLLMInput(entry: MessageEntry): LLMInput {
@@ -71,7 +117,7 @@ export class LLMService {
 		return this.generateResponse(preparedInput);
 	}
 
-	async prepareMessagesForLLM(messages: MessageEntry[]): Promise<LLMProviderInput> {
+	async prepareMessagesForLLM(messages: MessageEntry[], imageFormat: 'url' | 'base64' = 'url'): Promise<LLMProviderInput> {
 		// 1. Collect all unique image keys for polling (common across providers)
 		if (this.bucket) {
 			const uniqueKeys = new Set<string>();
@@ -92,7 +138,7 @@ export class LLMService {
 		}
 
 		// 2. Delegate provider-specific transformation
-		return this.provider.prepareMessagesForLLM(messages);
+		return this.provider.prepareMessagesForLLM(messages, imageFormat);
 	}
 }
 
@@ -103,6 +149,11 @@ type LLMServiceOpts = Partial<{
 	bucket: R2Bucket;
 	useCase: ModelUseCase;
 	provider: ModelProvider;
+	/** Override Tokenledger agent tag (defaults from useCase). */
+	agent: string;
+	feature: string;
+	/** Inject for tests; default soft-enables from env.TOKENLEDGER_*. */
+	tokenledger: TokenledgerService | null;
 }>;
 
 export const createLLMService = (opts?: LLMServiceOpts): LLMService => {
@@ -122,12 +173,17 @@ export const createLLMService = (opts?: LLMServiceOpts): LLMService => {
 		providerType = config.provider;
 	}
 
-	const provider = providerType === ModelProvider.CLAUDE
-		? new ClaudeProvider(endpoint, apiKey, model)
-		: new OpenAIProvider(endpoint, apiKey, model);
+	const agent = opts?.agent ?? (opts?.useCase ? tokenledgerAgentForUseCase(opts.useCase) : undefined);
+	const tokenledger = opts?.tokenledger !== undefined ? opts.tokenledger : createTokenledgerService(env);
+	const ingest: LLMProviderIngestOpts | undefined =
+		tokenledger || agent || opts?.feature
+			? { tokenledger: tokenledger ?? null, agent, feature: opts?.feature }
+			: undefined;
 
-	return new LLMService(
-		provider,
-		bucket
-	);
+	const provider =
+		providerType === ModelProvider.CLAUDE
+			? new ClaudeProvider(endpoint, apiKey, model, ingest)
+			: new OpenAIProvider(endpoint, apiKey, model, ingest);
+
+	return new LLMService(provider, bucket);
 };
