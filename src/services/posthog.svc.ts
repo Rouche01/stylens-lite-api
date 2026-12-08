@@ -302,7 +302,10 @@ export function createPostHogSink(env: PostHogEnv): LogSink | null {
 			enqueue(posthog.captureExceptionImmediate(err, distinctId, properties));
 		},
 		flush(ctx) {
-			ctx.waitUntil(Promise.allSettled([...pending, posthog.shutdown()]));
+			// Drain queued sink work, then flush — do not shutdown(). Background waitUntil /
+			// SSE tasks can still emit after the HTTP response returns; shutdown() would drop
+			// late captureExceptionImmediate calls. Per-invocation clients are GC'd with the isolate.
+			ctx.waitUntil(Promise.allSettled([...pending, posthog.flush()]));
 		},
 	};
 }

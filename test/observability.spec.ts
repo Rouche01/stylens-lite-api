@@ -1,4 +1,5 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { PostHog } from 'posthog-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isExpectedClientError, logRouteError } from '../src/utils/error';
 import { createLogger, distinctIdFromLogContext, shouldExportLogToPostHog } from '../src/utils/logger.utils';
@@ -115,6 +116,53 @@ describe('PostHog logger sink', () => {
 		await waitOnExecutionContext(ctx);
 
 		expect(otlpCalls).toHaveLength(1);
+	});
+
+	it('flushes the PostHog client instead of shutting it down so late exceptions still export', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+		);
+
+		const flushSpy = vi.spyOn(PostHog.prototype, 'flush').mockResolvedValue(undefined);
+		const shutdownSpy = vi.spyOn(PostHog.prototype, 'shutdown').mockResolvedValue(undefined);
+		const captureSpy = vi
+			.spyOn(PostHog.prototype, 'captureExceptionImmediate')
+			.mockResolvedValue(undefined);
+
+		const ctx = createExecutionContext();
+		const sink = createPostHogSink({
+			POSTHOG_PROJECT_TOKEN: 'phc_test_token',
+			POSTHOG_HOST: 'https://us.i.posthog.com',
+			ENV_NAME: 'dev',
+		});
+		expect(sink).not.toBeNull();
+		const logger = createLogger({
+			env: 'dev',
+			sink,
+			context: { request_id: 'req-late-exception', auth_id: 'auth-late' },
+		});
+
+		runWithExecutionContext(ctx, () =>
+			runWithLogger(logger, () => {
+				scheduleBackground(
+					(async () => {
+						await new Promise((r) => setTimeout(r, 20));
+						getLogger().error('late_background_error', { step: 'after_flush' }, new Error('boom'));
+					})()
+				);
+			})
+		);
+
+		sink!.flush(ctx);
+		await waitOnExecutionContext(ctx);
+
+		expect(flushSpy).toHaveBeenCalled();
+		expect(shutdownSpy).not.toHaveBeenCalled();
+		expect(captureSpy).toHaveBeenCalledOnce();
+		expect(captureSpy.mock.calls[0]?.[1]).toBe('auth-late');
 	});
 });
 
