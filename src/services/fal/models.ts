@@ -55,3 +55,6 @@ export const FAL_SAM2_MODEL = FAL_MODELS.segmentSam2.model;
 export const FAL_SAM3_MODEL = FAL_MODELS.segmentSam3.model;
 export const FAL_PACKSHOT_MODEL = FAL_MODELS.packshot.model;
 export const FAL_TRYON_MODEL = FAL_MODELS.tryon.model;
+
+/** Model ids the Fal SAM segment adapter may select (SAM2 box / SAM3 concept). */
+export type FalSegmentModel = typeof FAL_SAM2_MODEL | typeof FAL_SAM3_MODEL;

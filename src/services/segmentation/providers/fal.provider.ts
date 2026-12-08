@@ -1,6 +1,6 @@
 import { arrayBufferToBase64, fetchImageAsArrayBuffer } from '../../../utils/assets.utils';
 import { getImageMimeType } from '../../../utils/image.utils';
-import { FAL_MODELS, FAL_SAM2_MODEL, FalHttpError, falPostJson } from '../../fal';
+import { FAL_MODELS, FAL_SAM2_MODEL, FalHttpError, falPostJson, type FalSegmentModel } from '../../fal';
 import { sam3PromptCandidates } from '../sam3_prompt';
 import { SegmentError, SegmentProvider, SegmentBoxInput, SegmentBoxResult } from './base.provider';
 
@@ -110,7 +110,7 @@ function toDataUri(image: ArrayBuffer): string {
  */
 export class FalSegmentProvider implements SegmentProvider {
 	readonly name = 'fal';
-	private activeModel = FAL_SAM2_MODEL;
+	private activeModel: FalSegmentModel = FAL_SAM2_MODEL;
 
 	get model(): string {
 		return this.activeModel;

@@ -16,4 +16,5 @@ export {
 	FAL_TRYON_MODEL,
 	type FalModelKey,
 	type FalModelRef,
+	type FalSegmentModel,
 } from './models';
