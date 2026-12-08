@@ -1,5 +1,5 @@
 import { arrayBufferToBase64, fetchImageAsArrayBuffer, signDownloadUrlForKey } from '../../utils/assets.utils';
-import { getServiceLogger } from '../../utils/loggerContext';
+import { getServiceLogger, withLogContext } from '../../utils/loggerContext';
 import { FAL_MODELS, FAL_TRYON_MODEL, FalHttpError, falPostJson } from '../fal';
 
 const TRYON = FAL_MODELS.tryon;
@@ -89,75 +89,80 @@ export class TryonService {
 	async tryOnFromR2(params: TryOnFromR2Params): Promise<TryOnResult> {
 		const { avatarImageKey, garmentImageKey, clothType } = params;
 		const category = clothTypeToFashnCategory(clothType);
-		const log = getServiceLogger('tryon', {
-			avatar_image_key: avatarImageKey,
-			garment_image_key: garmentImageKey,
-			cloth_type: clothType,
-			category,
-			model: TRYON_MODEL,
-		});
 
-		if (!this.apiKey?.trim()) {
-			throw new TryonError('FAL_KEY is not set');
-		}
+		return withLogContext(
+			{
+				avatar_image_key: avatarImageKey,
+				garment_image_key: garmentImageKey,
+				cloth_type: clothType,
+				category,
+			},
+			async () => {
+				const log = getServiceLogger('tryon', { model: TRYON_MODEL });
 
-		const [avatarObj, garmentObj] = await Promise.all([
-			this.bucket.get(avatarImageKey),
-			this.bucket.get(garmentImageKey),
-		]);
-		if (!avatarObj) throw new TryonError(`Avatar image not found in R2: ${avatarImageKey}`, 404);
-		if (!garmentObj) throw new TryonError(`Garment image not found in R2: ${garmentImageKey}`, 404);
-		if (!garmentObj.body) throw new TryonError(`Garment object has no body: ${garmentImageKey}`, 422);
+				if (!this.apiKey?.trim()) {
+					throw new TryonError('FAL_KEY is not set');
+				}
 
-		const garmentJpeg = await this.flattenCutoutOnWhite(garmentObj.body);
-		const garmentDataUri = `data:image/jpeg;base64,${arrayBufferToBase64(garmentJpeg)}`;
-		const modelImageUrl = await signDownloadUrlForKey(avatarImageKey);
+				const [avatarObj, garmentObj] = await Promise.all([
+					this.bucket.get(avatarImageKey),
+					this.bucket.get(garmentImageKey),
+				]);
+				if (!avatarObj) throw new TryonError(`Avatar image not found in R2: ${avatarImageKey}`, 404);
+				if (!garmentObj) throw new TryonError(`Garment image not found in R2: ${garmentImageKey}`, 404);
+				if (!garmentObj.body) throw new TryonError(`Garment object has no body: ${garmentImageKey}`, 422);
 
-		log.info('tryon_start', { garment_bytes: garmentJpeg.byteLength, garment_photo_type: 'flat-lay' });
+				const garmentJpeg = await this.flattenCutoutOnWhite(garmentObj.body);
+				const garmentDataUri = `data:image/jpeg;base64,${arrayBufferToBase64(garmentJpeg)}`;
+				const modelImageUrl = await signDownloadUrlForKey(avatarImageKey);
 
-		let json: { image?: unknown; images?: unknown; detail?: unknown; error?: unknown };
-		try {
-			const result = await falPostJson<{ image?: unknown; images?: unknown; detail?: unknown; error?: unknown }>({
-				apiKey: this.apiKey,
-				endpoint: TRYON.endpoint,
-				model: TRYON.model,
-				useCase: TRYON.useCase,
-				body: {
-					model_image: modelImageUrl,
-					garment_image: garmentDataUri,
+				log.info('tryon_start', { garment_bytes: garmentJpeg.byteLength, garment_photo_type: 'flat-lay' });
+
+				let json: { image?: unknown; images?: unknown; detail?: unknown; error?: unknown };
+				try {
+					const result = await falPostJson<{ image?: unknown; images?: unknown; detail?: unknown; error?: unknown }>({
+						apiKey: this.apiKey,
+						endpoint: TRYON.endpoint,
+						model: TRYON.model,
+						useCase: TRYON.useCase,
+						body: {
+							model_image: modelImageUrl,
+							garment_image: garmentDataUri,
+							category,
+							mode: 'balanced',
+							garment_photo_type: 'flat-lay',
+							moderation_level: 'permissive',
+							num_samples: 1,
+							segmentation_free: true,
+							output_format: 'png',
+						},
+					});
+					json = result.json;
+				} catch (err) {
+					if (err instanceof FalHttpError) {
+						throw new TryonError(err.message, err.status);
+					}
+					throw err;
+				}
+
+				const resultUrl = extractFashnImageUrl(json);
+				if (!resultUrl) {
+					throw new TryonError(`${TRYON.model} returned no image url`, 422);
+				}
+
+				const pngBuffer = await fetchImageAsArrayBuffer(resultUrl);
+				log.info('tryon_ok', { bytes: pngBuffer.byteLength });
+
+				return {
+					pngBytes: new Uint8Array(pngBuffer),
+					model: TRYON_MODEL,
+					clothType,
 					category,
-					mode: 'balanced',
-					garment_photo_type: 'flat-lay',
-					moderation_level: 'permissive',
-					num_samples: 1,
-					segmentation_free: true,
-					output_format: 'png',
-				},
-			});
-			json = result.json;
-		} catch (err) {
-			if (err instanceof FalHttpError) {
-				throw new TryonError(err.message, err.status);
+					avatarImageKey,
+					garmentImageKey,
+				};
 			}
-			throw err;
-		}
-
-		const resultUrl = extractFashnImageUrl(json);
-		if (!resultUrl) {
-			throw new TryonError(`${TRYON.model} returned no image url`, 422);
-		}
-
-		const pngBuffer = await fetchImageAsArrayBuffer(resultUrl);
-		log.info('tryon_ok', { bytes: pngBuffer.byteLength });
-
-		return {
-			pngBytes: new Uint8Array(pngBuffer),
-			model: TRYON_MODEL,
-			clothType,
-			category,
-			avatarImageKey,
-			garmentImageKey,
-		};
+		);
 	}
 
 	private async flattenCutoutOnWhite(stream: ReadableStream): Promise<ArrayBuffer> {

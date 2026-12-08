@@ -1,5 +1,5 @@
 import type { ClosetDB } from '../../../db';
-import { getLogger } from '../../../utils/loggerContext';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import type { PushService } from '../../push.svc';
 
 export const DIGEST_SETTLE_SECONDS = 600;
@@ -72,7 +72,7 @@ export async function runClosetMatchDigest(params: {
 	push: Pick<PushService, 'sendPushNotification'>;
 	nowMs?: number;
 }): Promise<ClosetMatchDigestDecision> {
-	const log = getLogger();
+	const log = getServiceLogger('outfit_identity');
 	const nowMs = params.nowMs ?? Date.now();
 	const pendingCount = await params.closet.countPendingMatches(params.userId);
 	const state = await params.closet.getMatchNotifyState(params.userId);
@@ -109,7 +109,7 @@ export const createClosetMatchDigestScheduler = (envBindings: Env) => ({
 		try {
 			await scheduleClosetMatchDigest(envBindings.CLOSET_MATCH_DIGEST_QUEUE, userId);
 		} catch (err) {
-			getLogger().warn('closet_match_digest_enqueue_failed', { user_id: userId }, err);
+			getServiceLogger('outfit_identity').warn('closet_match_digest_enqueue_failed', { user_id: userId }, err);
 		}
 	},
 });

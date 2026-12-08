@@ -2,7 +2,7 @@ import {
 	closetCatalogNotifyFromProcessedItems,
 	type ClosetCatalogNotifyItem,
 } from '../../../utils/closet_browse';
-import { getLogger } from '../../../utils/loggerContext';
+import { getServiceLogger } from '../../../utils/loggerContext';
 
 export type ClosetCatalogUpdatedPayload = {
 	reason: 'identity';
@@ -31,7 +31,7 @@ export async function notifyClosetCatalogIfChanged(params: {
 		return false;
 	}
 
-	const log = getLogger();
+	const log = getServiceLogger('outfit_identity');
 	try {
 		await params.realtime.notifyClosetCatalogUpdated(params.userId, {
 			reason: 'identity',
