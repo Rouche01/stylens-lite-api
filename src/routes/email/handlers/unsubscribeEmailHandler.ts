@@ -3,9 +3,10 @@ import { createUserEmailPrefsDB, createUsersDB } from 'db';
 import { error, RequestHandler } from 'itty-router';
 import { createEmailProvider } from 'services/email/providers';
 import { verifyUnsubscribeToken } from 'utils/email_unsubscribe.utils';
+import { getLogger } from 'utils/loggerContext';
 import { ApiRequest } from 'types';
 
-async function unsubscribeUser(userId: string, log: ApiRequest['log']): Promise<void> {
+async function unsubscribeUser(userId: string): Promise<void> {
 	const prefsDB = createUserEmailPrefsDB(env.GOSTYLENS_DB);
 	await prefsDB.updateMarketingOptIn(userId, false);
 
@@ -16,7 +17,7 @@ async function unsubscribeUser(userId: string, log: ApiRequest['log']): Promise<
 		await provider.suppress?.(user.email);
 	}
 
-	log.info('email_unsubscribed', { user_id: userId });
+	getLogger().info('email_unsubscribed', { user_id: userId });
 }
 
 function successHtml(): Response {
@@ -45,7 +46,7 @@ const unsubscribeEmailHandler: RequestHandler<ApiRequest> = async (request) => {
 		}
 
 		const { userId } = await verifyUnsubscribeToken(token, env.EMAIL_UNSUBSCRIBE_SECRET);
-		await unsubscribeUser(userId, request.log);
+		await unsubscribeUser(userId);
 
 		// One-click List-Unsubscribe-Post expects 200/202 with empty body
 		if (request.method === 'POST') {
@@ -54,7 +55,7 @@ const unsubscribeEmailHandler: RequestHandler<ApiRequest> = async (request) => {
 
 		return successHtml();
 	} catch (err) {
-		request.log.warn('email_unsubscribe_failed', {}, err);
+		getLogger().warn('email_unsubscribe_failed', {}, err);
 		if (request.method === 'POST') {
 			return error(400, 'Invalid or expired unsubscribe token');
 		}

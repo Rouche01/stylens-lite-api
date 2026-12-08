@@ -34,7 +34,7 @@ const resolveClosetMatchHandler: RequestHandler<ApiRequest> = async (request) =>
 		const userIdOrError = await requireClosetUserId(request, body.userId);
 		if (isErrorResponse(userIdOrError)) return userIdOrError;
 
-		const result = await createOutfitIdentityService(env, request.log).resolveMatch({
+		const result = await createOutfitIdentityService(env).resolveMatch({
 			userId: userIdOrError,
 			matchId,
 			decision,
@@ -56,7 +56,7 @@ const resolveClosetMatchHandler: RequestHandler<ApiRequest> = async (request) =>
 		if (err instanceof ClosetMatchResolvedError) {
 			return error(409, err.message);
 		}
-		logRouteError(request.log, 'resolve_closet_match_failed', err);
+		logRouteError('resolve_closet_match_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

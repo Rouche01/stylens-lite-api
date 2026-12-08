@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { error, RequestHandler } from 'itty-router';
 import { ApiRequest } from 'types';
+import { getLogger } from 'utils/loggerContext';
 import { CATALOG_BOX_PAD, closetTilePad, percentBoxToTrim } from 'utils/bounding_box';
 import { getImageDimensions } from 'utils/image.utils';
 import { orientImageJpeg } from 'utils/cf_images.utils';
@@ -149,7 +150,7 @@ export async function serveIsolatedItem(request: ApiRequest, deps: IsolateServeD
 		});
 		return r2BytesResponse(derivedBytes, missHeaders);
 	} catch (err) {
-		request.log.error('isolate_outfit_item_failed', {}, err);
+		getLogger().error('isolate_outfit_item_failed', {}, err);
 		return error(500, 'Internal Server Error');
 	}
 }

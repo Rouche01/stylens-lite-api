@@ -3,6 +3,7 @@ import { createClosetDB } from 'db';
 import { env } from 'cloudflare:workers';
 import { ProvisionedAuthRequest } from 'types';
 import { apiError, logRouteError } from 'utils/error';
+import { getLogger } from 'utils/loggerContext';
 
 /** Keep tile titles short; Claude drafts are usually well under this. */
 const MAX_LABEL_LENGTH = 80;
@@ -37,7 +38,7 @@ const updateClosetItemHandler: RequestHandler<ProvisionedAuthRequest> = async (r
 			return apiError(404, 'Closet item not found', 'CLOSET_ITEM_NOT_FOUND');
 		}
 
-		request.log.info('closet_item_renamed', {
+		getLogger().info('closet_item_renamed', {
 			closet_item_id: updated.id,
 			label_len: updated.label.length,
 		});
@@ -47,7 +48,7 @@ const updateClosetItemHandler: RequestHandler<ProvisionedAuthRequest> = async (r
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'update_closet_item_failed', err, { item_id: request.params.id });
+		logRouteError('update_closet_item_failed', err, { item_id: request.params.id });
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

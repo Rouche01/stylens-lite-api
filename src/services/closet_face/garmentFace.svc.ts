@@ -11,7 +11,7 @@ import {
 	usesGenerativePackshot,
 } from '../segmentation';
 import { faceSourceFromKeys } from '../../utils/closet_face';
-import { Logger } from '../../utils/logger.utils';
+import { getServiceLogger, withLogContext } from '../../utils/loggerContext';
 import { signDownloadUrlForKey } from '../../utils/assets.utils';
 import { resolvePackshotStudioBackground } from '../../utils/packshot_background';
 import { hygienizedPackshotHints } from './packshotLabel';
@@ -57,17 +57,23 @@ function envFlagTrue(value: unknown): boolean {
 }
 
 export class GarmentFaceService {
-	constructor(
-		private env: Env,
-		private log: Logger
-	) {}
+	constructor(private env: Env) {}
 
 	async process(job: GarmentFaceJob): Promise<void> {
-		if (job.type === 'packshot') {
-			await this.processPackshot(job);
-			return;
-		}
-		await this.processCutout(job);
+		return withLogContext(
+			{
+				job_type: job.type,
+				closet_item_id: job.closetItemId,
+				user_id: job.userId,
+			},
+			async () => {
+				if (job.type === 'packshot') {
+					await this.processPackshot(job);
+					return;
+				}
+				await this.processCutout(job);
+			}
+		);
 	}
 
 	private closet() {
@@ -75,13 +81,8 @@ export class GarmentFaceService {
 	}
 
 	private async processCutout(job: GarmentFaceJob): Promise<void> {
-		const log = this.log.child({
-			service: 'garment_face',
-			job_type: 'cutout',
-			closet_item_id: job.closetItemId,
-			user_id: job.userId,
-		});
-		const cutout = createCutoutService(this.env, log);
+		const log = getServiceLogger('garment_face');
+		const cutout = createCutoutService(this.env);
 		const result = await cutout.cutoutFaceFromR2({
 			imageKey: job.imageKey,
 			boundingBox: job.boundingBox,
@@ -95,13 +96,13 @@ export class GarmentFaceService {
 				opaque_frac: result.quality.opaqueFrac,
 				mean_luma: result.quality.meanLuma,
 			});
-			await this.enqueueFollowPackshot(job, log, { cutoutTrusted: false });
+			await this.enqueueFollowPackshot(job, { cutoutTrusted: false });
 			return;
 		}
 
 		if (!result.pngBytes.length) {
 			log.info('garment_face_cutout_rejected', { reason: 'empty_png' });
-			await this.enqueueFollowPackshot(job, log, { cutoutTrusted: false });
+			await this.enqueueFollowPackshot(job, { cutoutTrusted: false });
 			return;
 		}
 
@@ -114,7 +115,6 @@ export class GarmentFaceService {
 			const matte = await falBirefnetMatte({
 				apiKey: this.env.FAL_KEY,
 				imageUrl: await signDownloadUrlForKey(samKey),
-				log,
 			});
 			const matteQuality = await evaluateFaceCutoutPng(matte, result.maskScore ?? null);
 			const matteVerdict = passesFaceQuality(matteQuality, { category: job.category });
@@ -123,7 +123,7 @@ export class GarmentFaceService {
 			} else {
 				// Quality reject is terminal (ack) — same crop will not magically pass.
 				log.info('garment_face_matte_rejected', { reason: matteVerdict.reason });
-				await this.enqueueFollowPackshot(job, log, { cutoutTrusted: false });
+				await this.enqueueFollowPackshot(job, { cutoutTrusted: false });
 				return;
 			}
 		} catch (err) {
@@ -146,32 +146,26 @@ export class GarmentFaceService {
 		});
 		if (!updated) {
 			log.warn('garment_face_cutout_persist_missed', { cutout_image_key: cutoutKey });
-			await this.enqueueFollowPackshot(job, log, { cutoutTrusted: false });
+			await this.enqueueFollowPackshot(job, { cutoutTrusted: false });
 			return;
 		}
 		log.info('garment_face_cutout_stored', { cutout_image_key: cutoutKey });
-		await this.enqueueFollowPackshot(job, log, { cutoutTrusted: true });
+		await this.enqueueFollowPackshot(job, { cutoutTrusted: true });
 	}
 
 	private async enqueueFollowPackshot(
 		job: GarmentFaceJob,
-		log: Logger,
 		_opts: { cutoutTrusted: boolean }
 	): Promise<void> {
 		if (!job.followWithPackshot) return;
 		const { followWithPackshot: _follow, type: _type, ...rest } = job;
 		// Cutout settled (store or reject): apparel generative packshot, or footwear studio card
 		// (uses trusted cutout when stored, else padded crop).
-		await maybeEnqueueGarmentFacePackshot(this.env, rest, log, { afterCutoutSettled: true });
+		await maybeEnqueueGarmentFacePackshot(this.env, rest, { afterCutoutSettled: true });
 	}
 
 	private async processPackshot(job: GarmentFaceJob): Promise<void> {
-		const log = this.log.child({
-			service: 'garment_face',
-			job_type: 'packshot',
-			closet_item_id: job.closetItemId,
-			user_id: job.userId,
-		});
+		const log = getServiceLogger('garment_face');
 		const existing = await this.closet().getClosetItemFace(job.userId, job.closetItemId);
 		if (existing?.flatlay_image_key?.trim()) {
 			log.info('garment_face_packshot_skip_existing', {
@@ -181,7 +175,7 @@ export class GarmentFaceService {
 		}
 
 		if (!usesGenerativePackshot(job.category)) {
-			await this.processFootwearStudioCard(job, log);
+			await this.processFootwearStudioCard(job);
 			return;
 		}
 
@@ -200,7 +194,7 @@ export class GarmentFaceService {
 			}
 		} else {
 			// Apparel: never feed the full outfit photo — padded crop only.
-			const cutout = createCutoutService(this.env, log);
+			const cutout = createCutoutService(this.env);
 			const cropped = await cutout.cropFaceJpegFromR2({
 				imageKey: job.sourceImageKey || job.imageKey,
 				boundingBox: job.boundingBox,
@@ -253,7 +247,6 @@ export class GarmentFaceService {
 			meanLuma,
 			category: job.category,
 			subcategory: job.subcategory,
-			log,
 		});
 		const flatlayKey = `cutouts/faces/${job.closetItemId}/flatlay-${crypto.randomUUID()}.png`;
 		await this.env.OUTFIT_PHOTOS_BUCKET.put(flatlayKey, packshot.pngBytes, {
@@ -287,7 +280,8 @@ export class GarmentFaceService {
 	 * Opt-in generative: `PACKSHOT_FOOTWEAR_GENERATIVE=true` + studio-trusted cutout
 	 * (baseline bake-off: generative invents wrong shoes; keep off unless bake-off asks).
 	 */
-	private async processFootwearStudioCard(job: GarmentFaceJob, log: Logger): Promise<void> {
+	private async processFootwearStudioCard(job: GarmentFaceJob): Promise<void> {
+		const log = getServiceLogger('garment_face');
 		const existing = await this.closet().getClosetItemFace(job.userId, job.closetItemId);
 		const cutoutKey = existing?.cutout_image_key?.trim() || '';
 		const { typeLabel, colorHint, appearance } = hygienizedPackshotHints({
@@ -309,7 +303,7 @@ export class GarmentFaceService {
 		}
 
 		const loadPaddedCrop = async () => {
-			return createCutoutService(this.env, log).cropFaceJpegFromR2({
+			return createCutoutService(this.env).cropFaceJpegFromR2({
 				imageKey: job.sourceImageKey || job.imageKey,
 				boundingBox: job.boundingBox,
 				label: job.label,
@@ -365,7 +359,6 @@ export class GarmentFaceService {
 					meanLuma: trustedCutoutMeanLuma,
 					category: job.category,
 					subcategory: job.subcategory,
-					log,
 				});
 				const flatlayKey = `cutouts/faces/${job.closetItemId}/flatlay-${crypto.randomUUID()}.png`;
 				await this.env.OUTFIT_PHOTOS_BUCKET.put(flatlayKey, packshot.pngBytes, {
@@ -509,26 +502,26 @@ export class GarmentFaceService {
 	}
 }
 
-export function createGarmentFaceService(env: Env, log: Logger) {
-	return new GarmentFaceService(env, log);
+export function createGarmentFaceService(env: Env) {
+	return new GarmentFaceService(env);
 }
 
 /** Enqueue gated SAM cutout when env flag is on (off by default — Fal cost). */
 export async function maybeEnqueueGarmentFaceCutout(
 	env: Env,
-	job: Omit<GarmentFaceJob, 'type'>,
-	log?: Logger
+	job: Omit<GarmentFaceJob, 'type'>
 ): Promise<boolean> {
 	if (!envFlagTrue(env.GARMENT_FACE_CUTOUT_ENABLED)) {
 		return false;
 	}
+	const log = getServiceLogger('garment_face');
 	const queue = env.CLOSET_GARMENT_FACE_QUEUE;
 	if (!queue) {
-		log?.warn('garment_face_queue_missing');
+		log.warn('garment_face_queue_missing');
 		return false;
 	}
 	await queue.send({ ...job, type: 'cutout' } satisfies GarmentFaceJob);
-	log?.info('garment_face_cutout_enqueued', {
+	log.info('garment_face_cutout_enqueued', {
 		closet_item_id: job.closetItemId,
 		follow_with_packshot: Boolean(job.followWithPackshot),
 	});
@@ -538,15 +531,14 @@ export async function maybeEnqueueGarmentFaceCutout(
 /** Packshot for display faces — caller gates (create / ask→new / ask→same; never pending). */
 export async function enqueueGarmentFacePackshot(
 	env: Env,
-	job: Omit<GarmentFaceJob, 'type'>,
-	log?: Logger
+	job: Omit<GarmentFaceJob, 'type'>
 ): Promise<void> {
 	const queue = env.CLOSET_GARMENT_FACE_QUEUE;
 	if (!queue) {
 		throw new Error('CLOSET_GARMENT_FACE_QUEUE is not bound');
 	}
 	await queue.send({ ...job, type: 'packshot' } satisfies GarmentFaceJob);
-	log?.info('garment_face_packshot_enqueued', { closet_item_id: job.closetItemId });
+	getServiceLogger('garment_face').info('garment_face_packshot_enqueued', { closet_item_id: job.closetItemId });
 }
 
 /**
@@ -559,15 +551,15 @@ export async function enqueueGarmentFacePackshot(
 export async function maybeEnqueueGarmentFacePackshot(
 	env: Env,
 	job: Omit<GarmentFaceJob, 'type'>,
-	log?: Logger,
 	options?: { afterCutoutSettled?: boolean }
 ): Promise<boolean> {
 	if (!envFlagTrue(env.GARMENT_FACE_PACKSHOT_ENABLED)) {
 		return false;
 	}
+	const log = getServiceLogger('garment_face');
 	const queue = env.CLOSET_GARMENT_FACE_QUEUE;
 	if (!queue) {
-		log?.warn('garment_face_queue_missing');
+		log.warn('garment_face_queue_missing');
 		return false;
 	}
 
@@ -582,11 +574,10 @@ export async function maybeEnqueueGarmentFacePackshot(
 		if (!face?.cutout_image_key?.trim()) {
 			const cutoutOk = await maybeEnqueueGarmentFaceCutout(
 				env,
-				{ ...job, followWithPackshot: true },
-				log
+				{ ...job, followWithPackshot: true }
 			);
 			if (cutoutOk) {
-				log?.info('garment_face_packshot_deferred_to_cutout', {
+				log.info('garment_face_packshot_deferred_to_cutout', {
 					closet_item_id: job.closetItemId,
 				});
 				return true;
@@ -597,7 +588,7 @@ export async function maybeEnqueueGarmentFacePackshot(
 
 	const { followWithPackshot: _follow, ...packJob } = job;
 	await queue.send({ ...packJob, type: 'packshot' } satisfies GarmentFaceJob);
-	log?.info('garment_face_packshot_enqueued', { closet_item_id: job.closetItemId });
+	log.info('garment_face_packshot_enqueued', { closet_item_id: job.closetItemId });
 	return true;
 }
 
@@ -623,8 +614,7 @@ export async function enqueueGarmentFacesForCreatedItems(
 		userId: string;
 		imageKey: string;
 		items: CreatedFaceItem[];
-	},
-	log?: Logger
+	}
 ): Promise<void> {
 	const plan = garmentFaceEnqueuePlan({
 		cutoutEnabled: envFlagTrue(env.GARMENT_FACE_CUTOUT_ENABLED),
@@ -659,13 +649,13 @@ export async function enqueueGarmentFacesForCreatedItems(
 
 		if (plan === 'cutout_then_packshot') {
 			// Apparel + footwear: cutout first; packshot follows (footwear studio prefers cutout).
-			await maybeEnqueueGarmentFaceCutout(env, { ...faceJob, followWithPackshot: true }, log);
+			await maybeEnqueueGarmentFaceCutout(env, { ...faceJob, followWithPackshot: true });
 			continue;
 		}
 		if (plan === 'cutout') {
-			await maybeEnqueueGarmentFaceCutout(env, faceJob, log);
+			await maybeEnqueueGarmentFaceCutout(env, faceJob);
 			continue;
 		}
-		await maybeEnqueueGarmentFacePackshot(env, faceJob, log);
+		await maybeEnqueueGarmentFacePackshot(env, faceJob);
 	}
 }

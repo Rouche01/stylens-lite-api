@@ -8,6 +8,7 @@ import {
 import { EvalUserResetError } from 'services/identity/eval/resetEvalUser';
 import { ApiRequest } from 'types';
 import { logRouteError } from 'utils/error';
+import { getLogger } from 'utils/loggerContext';
 
 type Body = {
 	userId?: string;
@@ -41,7 +42,6 @@ const backfillClosetAppearanceHandler: RequestHandler<ApiRequest> = async (reque
 			closet: createClosetDB(env.GOSTYLENS_DB),
 			userId,
 			dryRun: body.dryRun !== false,
-			log: request.log,
 		});
 
 		return new Response(JSON.stringify({ ok: true, ...result }), {
@@ -50,13 +50,13 @@ const backfillClosetAppearanceHandler: RequestHandler<ApiRequest> = async (reque
 		});
 	} catch (err) {
 		if (err instanceof EvalUserResetError) {
-			request.log.warn('closet_appearance_backfill_rejected', {
+			getLogger().warn('closet_appearance_backfill_rejected', {
 				status: err.status,
 				message: err.message,
 			});
 			return error(err.status, err.message);
 		}
-		logRouteError(request.log, 'closet_appearance_backfill_failed', err);
+		logRouteError('closet_appearance_backfill_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

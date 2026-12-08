@@ -71,7 +71,7 @@ const listPendingClosetMatchesHandler: RequestHandler<ApiRequest> = async (reque
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'list_pending_closet_matches_failed', err);
+		logRouteError('list_pending_closet_matches_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

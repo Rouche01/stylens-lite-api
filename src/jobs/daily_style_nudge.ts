@@ -2,7 +2,8 @@ import { createDailyStyleNudgeDB } from '../db/daily_style_nudge';
 import { createPushService } from '../services/push.svc';
 import { createPostHogSink } from '../services/posthog.svc';
 import { isEnvFlagEnabled } from '../utils/env_flag.utils';
-import { createLogger, Logger } from '../utils/logger.utils';
+import { createLogger } from '../utils/logger.utils';
+import { getLogger, getOptionalLogger, runWithLogger, withLogContext } from '../utils/loggerContext';
 import {
 	isLocalMorningWindow,
 	isValidIanaTimeZone,
@@ -69,18 +70,30 @@ export function dailyStyleNudgePayload(copy: DailyStyleNudgeCopy): {
 export async function runDailyStyleNudgeJob(
 	env: Env,
 	ctx: ExecutionContext,
-	log?: Logger,
 	nowMs = Date.now()
 ): Promise<DailyStyleNudgeJobResult> {
+	if (getOptionalLogger()) {
+		return withLogContext({ job: 'daily_style_nudge' }, () => executeDailyStyleNudgeJob(env, nowMs));
+	}
+
 	const sink = createPostHogSink(env);
-	const logger = (
-		log ??
-		createLogger({
-			env: env.ENV_NAME,
-			sink,
-			context: { job: 'daily_style_nudge' },
-		})
-	).child({ job: 'daily_style_nudge' });
+	const logger = createLogger({
+		env: env.ENV_NAME,
+		sink,
+		context: { job: 'daily_style_nudge' },
+	});
+	try {
+		return await runWithLogger(logger, () => executeDailyStyleNudgeJob(env, nowMs));
+	} finally {
+		sink?.flush(ctx);
+	}
+}
+
+async function executeDailyStyleNudgeJob(
+	env: Env,
+	nowMs: number
+): Promise<DailyStyleNudgeJobResult> {
+	const logger = getLogger();
 
 	const empty: DailyStyleNudgeJobResult = {
 		timezones_checked: 0,
@@ -94,7 +107,6 @@ export async function runDailyStyleNudgeJob(
 
 	if (!isEnvFlagEnabled(env.DAILY_STYLE_NUDGE_CRON_ENABLED)) {
 		logger.info('daily_style_nudge_skipped', { reason: 'cron_disabled' });
-		sink?.flush(ctx);
 		return empty;
 	}
 
@@ -110,7 +122,6 @@ export async function runDailyStyleNudgeJob(
 			reason: 'no_timezone_in_morning_window',
 			timezones_checked: zones.length,
 		});
-		sink?.flush(ctx);
 		return { ...empty, timezones_checked: zones.length };
 	}
 
@@ -122,7 +133,6 @@ export async function runDailyStyleNudgeJob(
 			reason: 'empty_allowlist_dev_only',
 			timezones_in_window: morningZones.length,
 		});
-		sink?.flush(ctx);
 		return {
 			...empty,
 			timezones_checked: zones.length,
@@ -137,7 +147,7 @@ export async function runDailyStyleNudgeJob(
 		restrict_allowlist: restrict,
 	});
 
-	const push = createPushService(env, logger);
+	const push = createPushService(env);
 	let candidates = 0;
 	let eligible = 0;
 	let sent = 0;
@@ -207,7 +217,6 @@ export async function runDailyStyleNudgeJob(
 		failed,
 	});
 
-	sink?.flush(ctx);
 	return {
 		timezones_checked: zones.length,
 		timezones_in_window: morningZones.length,

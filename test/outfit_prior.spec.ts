@@ -303,7 +303,6 @@ function createPriorHarness(options: {
 		{ extractOutfitItems: async () => extraction },
 		identity as never,
 		closet,
-		silentLogger(),
 		{ timeoutMs: 0, pollMs: 0, now: Date.now, sleep: async () => {} }
 	);
 	return { processor, closet };

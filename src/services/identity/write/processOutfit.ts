@@ -1,6 +1,7 @@
 import { createClosetDB } from '../../../db';
 import { ClothingItem } from '../../../types';
-import { Logger } from '../../../utils/logger.utils';
+import type { Logger } from '../../../utils/logger.utils';
+import { getServiceLogger, withLogContext } from '../../../utils/loggerContext';
 import { createOutfitExtractionService } from '../../outfit_extraction.svc';
 import { createRealtimeService } from '../../realtime.svc';
 import type { CropEncoder, PreparedClosetCrop, QueryClosetCropMatch } from '../encode/cropEncoder';
@@ -93,7 +94,6 @@ export class OutfitIdentityProcessor {
 		private extract: OutfitIdentityExtractor,
 		private identity: OutfitIdentityQueries,
 		private closet: OutfitIdentityStore,
-		private log: Logger,
 		private wait: IdentityWait = DEFAULT_WAIT,
 		private digest?: ClosetMatchDigestScheduler,
 		private catalog?: ClosetCatalogNotifier,
@@ -101,8 +101,26 @@ export class OutfitIdentityProcessor {
 		private garmentFacePackshot?: GarmentFacePackshotScheduler
 	) {}
 
+	private get log(): Logger {
+		return getServiceLogger('outfit_identity');
+	}
+
 	async process(params: ProcessOutfitImageParams): Promise<ProcessOutfitImageResult | null> {
-		const runLog = this.logForRun(params);
+		const identityRunId = params.identityRunId?.trim();
+		if (!identityRunId) {
+			return this.processRun(params);
+		}
+		return withLogContext(
+			identityRunChildContext({
+				identity_run_id: identityRunId,
+				user_id: params.userId,
+				image_key: params.imageKey,
+			}),
+			() => this.processRun(params)
+		);
+	}
+
+	private async processRun(params: ProcessOutfitImageParams): Promise<ProcessOutfitImageResult | null> {
 		let extracted = params.cachedExtraction;
 		if (!extracted) {
 			extracted =
@@ -114,7 +132,7 @@ export class OutfitIdentityProcessor {
 				try {
 					await params.onExtracted?.(extracted);
 				} catch (err) {
-					runLog.warn('outfit_identity_cache_extract_failed', { image_key: params.imageKey }, err);
+					this.log.warn('outfit_identity_cache_extract_failed', { image_key: params.imageKey }, err);
 				}
 			}
 		}
@@ -125,7 +143,7 @@ export class OutfitIdentityProcessor {
 		// Always re-apply box hygiene (live extract already did; admin cachedExtraction may not).
 		const hygieneItems = sanitizeExtractedItems(extracted.items);
 		if (hygieneItems.length !== extracted.items.length) {
-			runLog.info('outfit_identity_box_hygiene', {
+			this.log.info('outfit_identity_box_hygiene', {
 				before_count: extracted.items.length,
 				after_count: hygieneItems.length,
 				dropped: extracted.items.length - hygieneItems.length,
@@ -157,7 +175,6 @@ export class OutfitIdentityProcessor {
 				closet: this.closet,
 				identity: this.identity,
 				wait: this.wait,
-				log: runLog,
 			});
 
 			const items: Array<ProcessedOutfitItem | null> = extracted.items.map(() => null);
@@ -171,17 +188,14 @@ export class OutfitIdentityProcessor {
 
 			for (let index = 0; index < extracted.items.length; index++) {
 				const item = extracted.items[index]!;
-				const outcome = await this.processItem(
-					{
-						userId: params.userId,
-						imageKey: params.imageKey,
-						outfitId: outfit.id,
-						item,
-						extractItemCount: extracted.items.length,
-						signal: params.signal,
-					},
-					runLog
-				);
+				const outcome = await this.processItem({
+					userId: params.userId,
+					imageKey: params.imageKey,
+					outfitId: outfit.id,
+					item,
+					extractItemCount: extracted.items.length,
+					signal: params.signal,
+				});
 				if (outcome.kind === 'defer_create') {
 					deferredCreates.push({
 						index,
@@ -207,8 +221,7 @@ export class OutfitIdentityProcessor {
 			const priorOutfitId = await this.resolvePriorOutfitId(
 				params.userId,
 				outfit.id,
-				priorHits,
-				runLog
+				priorHits
 			);
 			const priorProbes =
 				priorOutfitId != null ? await this.closet.listOutfitTileProbes(priorOutfitId) : [];
@@ -222,7 +235,7 @@ export class OutfitIdentityProcessor {
 						category: deferred.item.category,
 					});
 					if (priorAsk) {
-						runLog.info('outfit_identity_outfit_prior', {
+						this.log.info('outfit_identity_outfit_prior', {
 							outfit_id: outfit.id,
 							prior_outfit_id: priorOutfitId,
 							label: deferred.item.label,
@@ -245,12 +258,11 @@ export class OutfitIdentityProcessor {
 						items[deferred.index] = await this.persistAsk(
 							itemParams,
 							decision,
-							deferred.prepared,
-							runLog
+							deferred.prepared
 						);
 					} catch (err) {
 						if (isSqliteForeignKeyError(err)) {
-							runLog.warn(
+							this.log.warn(
 								'outfit_identity_ask_fk_fallback',
 								{
 									outfit_id: outfit.id,
@@ -261,7 +273,7 @@ export class OutfitIdentityProcessor {
 								err
 							);
 							items[deferred.index] = await commitNewItem(
-								this.writeDeps(runLog),
+								this.writeDeps(),
 								itemParams,
 								deferred.prepared,
 								{
@@ -279,7 +291,7 @@ export class OutfitIdentityProcessor {
 					}
 				} else {
 					items[deferred.index] = await commitNewItem(
-						this.writeDeps(runLog),
+						this.writeDeps(),
 						itemParams,
 						deferred.prepared,
 						decision
@@ -294,7 +306,7 @@ export class OutfitIdentityProcessor {
 			});
 
 			if (finalized.some((item) => item.identity_status === 'ask')) {
-				await this.scheduleDigest(params.userId, runLog);
+				await this.scheduleDigest(params.userId);
 			}
 
 			return {
@@ -318,24 +330,10 @@ export class OutfitIdentityProcessor {
 		return resolveClosetMatch(this.writeDeps(), params);
 	}
 
-	/** Child logger when `identityRunId` is set so process-scoped events inherit the correlation id. */
-	private logForRun(params: ProcessOutfitImageParams): Logger {
-		const identityRunId = params.identityRunId?.trim();
-		if (!identityRunId) return this.log;
-		return this.log.child(
-			identityRunChildContext({
-				identity_run_id: identityRunId,
-				user_id: params.userId,
-				image_key: params.imageKey,
-			})
-		);
-	}
-
-	private writeDeps(log: Logger = this.log): OutfitIdentityWriteDeps {
+	private writeDeps(): OutfitIdentityWriteDeps {
 		return {
 			identity: this.identity,
 			closet: this.closet,
-			log,
 			catalog: this.catalog,
 			repairQueue: this.repairQueue,
 			garmentFacePackshot: this.garmentFacePackshot,
@@ -352,18 +350,15 @@ export class OutfitIdentityProcessor {
 		return false;
 	}
 
-	private async processItem(
-		params: {
-			userId: string;
-			imageKey: string;
-			outfitId: string;
-			item: ClothingItem;
-			/** Total extract items on this outfit (for low-confidence sole-item exception). */
-			extractItemCount: number;
-			signal?: AbortSignal;
-		},
-		log: Logger
-	): Promise<
+	private async processItem(params: {
+		userId: string;
+		imageKey: string;
+		outfitId: string;
+		item: ClothingItem;
+		/** Total extract items on this outfit (for low-confidence sole-item exception). */
+		extractItemCount: number;
+		signal?: AbortSignal;
+	}): Promise<
 		| { kind: 'final'; item: ProcessedOutfitItem }
 		| {
 				kind: 'defer_create';
@@ -386,7 +381,7 @@ export class OutfitIdentityProcessor {
 					confidence: extractionConfidence(params.item.confidence),
 					blurHash: await this.closet.getLatestItemBlurHash(existing.id),
 				});
-				log.info('outfit_identity_existing_crop', {
+				this.log.info('outfit_identity_existing_crop', {
 					outfit_id: params.outfitId,
 					closet_item_id: existing.id,
 					label: params.item.label,
@@ -408,7 +403,7 @@ export class OutfitIdentityProcessor {
 				};
 			} catch (err) {
 				// Stale closet id after eval reset / concurrent wipe — fall through to embed+create.
-				log.warn(
+				this.log.warn(
 					'outfit_identity_existing_crop_failed',
 					{
 						outfit_id: params.outfitId,
@@ -426,7 +421,7 @@ export class OutfitIdentityProcessor {
 		});
 		if (ignoreReason) {
 			const box = params.item.bounding_box;
-			log.warn('closet_item_ignored', {
+			this.log.warn('closet_item_ignored', {
 				outfit_id: params.outfitId,
 				reason: ignoreReason,
 				label: params.item.label,
@@ -454,10 +449,9 @@ export class OutfitIdentityProcessor {
 				category: params.item.category,
 				subcategory: params.item.subcategory,
 				signal: params.signal,
-				log,
 			});
 		} catch (err) {
-			log.warn(
+			this.log.warn(
 				'outfit_identity_embed_failed',
 				{
 					image_key: params.imageKey,
@@ -468,7 +462,7 @@ export class OutfitIdentityProcessor {
 				},
 				err
 			);
-			log.warn('closet_item_ignored', {
+			this.log.warn('closet_item_ignored', {
 				outfit_id: params.outfitId,
 				reason: 'embed_failed',
 				label: params.item.label,
@@ -477,17 +471,17 @@ export class OutfitIdentityProcessor {
 			return { kind: 'final', item: failedItem(params.item, 'embed_failed') };
 		}
 
-		const decision = await this.decideItem(params, prepared, log);
+		const decision = await this.decideItem(params, prepared);
 		if (decision.action === 'ask') {
 			try {
 				return {
 					kind: 'final',
-					item: await this.persistAsk(params, decision, prepared, log),
+					item: await this.persistAsk(params, decision, prepared),
 				};
 			} catch (err) {
 				// Orphan candidate after wipe / race — fall through to create.
 				if (isSqliteForeignKeyError(err)) {
-					log.warn(
+					this.log.warn(
 						'outfit_identity_ask_fk_fallback',
 						{
 							outfit_id: params.outfitId,
@@ -521,15 +515,14 @@ export class OutfitIdentityProcessor {
 		}
 		return {
 			kind: 'final',
-			item: await commitNewItem(this.writeDeps(log), params, prepared, decision),
+			item: await commitNewItem(this.writeDeps(), params, prepared, decision),
 		};
 	}
 
 	private async resolvePriorOutfitId(
 		userId: string,
 		currentOutfitId: string,
-		hits: readonly OutfitPriorHit[],
-		log: Logger
+		hits: readonly OutfitPriorHit[]
 	): Promise<string | null> {
 		if (hits.length < 2) return null;
 		try {
@@ -546,7 +539,7 @@ export class OutfitIdentityProcessor {
 			}
 			const priorOutfitId = selectPriorOutfitId(hits, memberships);
 			if (priorOutfitId) {
-				log.info('outfit_identity_prior_detected', {
+				this.log.info('outfit_identity_prior_detected', {
 					outfit_id: currentOutfitId,
 					prior_outfit_id: priorOutfitId,
 					hit_count: hits.length,
@@ -554,7 +547,7 @@ export class OutfitIdentityProcessor {
 			}
 			return priorOutfitId;
 		} catch (err) {
-			log.warn('outfit_identity_prior_lookup_failed', { outfit_id: currentOutfitId }, err);
+			this.log.warn('outfit_identity_prior_lookup_failed', { outfit_id: currentOutfitId }, err);
 			return null;
 		}
 	}
@@ -565,8 +558,7 @@ export class OutfitIdentityProcessor {
 			imageKey: string;
 			item: ClothingItem;
 		},
-		prepared: PreparedClosetCrop,
-		log: Logger
+		prepared: PreparedClosetCrop
 	): Promise<IdentityDecision> {
 		if (!shouldQueryIdentity(params.item)) {
 			return { action: 'create', reason: 'skip_query' };
@@ -581,19 +573,17 @@ export class OutfitIdentityProcessor {
 				boundingBox: params.item.bounding_box,
 				userId: params.userId,
 				category: params.item.category,
-				log,
 			});
 			const localNeighbors = await this.scoreLocalUnindexed(
 				params.userId,
 				prepared,
 				params.item.category,
-				params.item.subcategory,
-				log
+				params.item.subcategory
 			);
 			const neighbors = mergeIdentityNeighbors(queried.neighbors, localNeighbors);
 			return decideIdentityFromNeighbors(neighbors, decideOpts);
 		} catch (err) {
-			log.warn(
+			this.log.warn(
 				'outfit_identity_query_failed',
 				{
 					image_key: params.imageKey,
@@ -608,11 +598,10 @@ export class OutfitIdentityProcessor {
 				params.userId,
 				prepared,
 				params.item.category,
-				params.item.subcategory,
-				log
+				params.item.subcategory
 			);
 			if (localNeighbors.length > 0) {
-				log.info('outfit_identity_query_local_fallback', {
+				this.log.info('outfit_identity_query_local_fallback', {
 					image_key: params.imageKey,
 					label: params.item.label,
 					local_neighbor_count: localNeighbors.length,
@@ -627,8 +616,7 @@ export class OutfitIdentityProcessor {
 		userId: string,
 		prepared: PreparedClosetCrop,
 		category: string,
-		subcategory: string,
-		log: Logger
+		subcategory: string
 	): Promise<QueryClosetCropMatch[]> {
 		try {
 			const probeOpts = { limit: UNINDEXED_PROBE_LIMIT, maxAgeMs: UNINDEXED_PROBE_MAX_AGE_MS };
@@ -650,7 +638,7 @@ export class OutfitIdentityProcessor {
 			});
 			return mergeIdentityNeighbors(scoredUnindexed, scoredPending);
 		} catch (err) {
-			log.warn('outfit_identity_unindexed_fallback_failed', { user_id: userId }, err);
+			this.log.warn('outfit_identity_unindexed_fallback_failed', { user_id: userId }, err);
 			return [];
 		}
 	}
@@ -663,8 +651,7 @@ export class OutfitIdentityProcessor {
 			replaceMatchId?: string;
 		},
 		decision: Extract<IdentityDecision, { action: 'ask' }>,
-		prepared: PreparedClosetCrop,
-		log: Logger
+		prepared: PreparedClosetCrop
 	): Promise<ProcessedOutfitItem> {
 		const probeEmbed = closetMatchProbeFromPrepared(prepared);
 		let matchId = params.replaceMatchId;
@@ -698,7 +685,7 @@ export class OutfitIdentityProcessor {
 		try {
 			await this.closet.touchMatchAsk(params.userId);
 		} catch (err) {
-			log.warn('closet_match_touch_ask_failed', { user_id: params.userId, match_id: matchId }, err);
+			this.log.warn('closet_match_touch_ask_failed', { user_id: params.userId, match_id: matchId }, err);
 		}
 
 		const appearance = reconcileClosetAppearance({
@@ -709,7 +696,7 @@ export class OutfitIdentityProcessor {
 			cropColor: prepared.crop_color,
 		});
 		const askReason = decision.reason === 'outfit_prior' ? 'outfit_prior' : 'ask';
-		log.info('outfit_identity_ask', {
+		this.log.info('outfit_identity_ask', {
 			outfit_id: params.outfitId,
 			match_id: matchId,
 			candidate_closet_item_id: decision.candidateClosetItemId,
@@ -722,7 +709,7 @@ export class OutfitIdentityProcessor {
 			appearance_outcome: appearance.outcome,
 		});
 		if (appearance.reconciled) {
-			log.info('closet_appearance_reconciled', {
+			this.log.info('closet_appearance_reconciled', {
 				outfit_id: params.outfitId,
 				match_id: matchId,
 				extract_label: params.item.label,
@@ -752,35 +739,33 @@ export class OutfitIdentityProcessor {
 		);
 	}
 
-	private async scheduleDigest(userId: string, log: Logger = this.log): Promise<void> {
+	private async scheduleDigest(userId: string): Promise<void> {
 		if (!this.digest) return;
 		try {
 			await this.digest.schedule(userId);
 		} catch (err) {
-			log.warn('closet_match_digest_enqueue_failed', { user_id: userId }, err);
+			this.log.warn('closet_match_digest_enqueue_failed', { user_id: userId }, err);
 		}
 	}
 }
 
 export function createOutfitIdentityWriter(
 	envBindings: Env,
-	log: Logger,
 	encode: CropEncoder
 ): OutfitIdentityProcessor {
 	const repairQueue: ClosetVectorRepairScheduler = {
 		send: (job, options) => envBindings.CLOSET_IDENTITY_QUEUE.send(job, options),
 	};
 	const garmentFacePackshot: GarmentFacePackshotScheduler = {
-		enqueue: (job) => maybeEnqueueGarmentFacePackshot(envBindings, job, log),
+		enqueue: (job) => maybeEnqueueGarmentFacePackshot(envBindings, job),
 	};
 	return new OutfitIdentityProcessor(
-		createOutfitExtractionService(envBindings, log),
+		createOutfitExtractionService(envBindings),
 		encode,
 		createClosetDB(envBindings.GOSTYLENS_DB),
-		log,
 		DEFAULT_WAIT,
-		createClosetMatchDigestScheduler(envBindings, log),
-		createClosetCatalogNotifier(createRealtimeService(), log),
+		createClosetMatchDigestScheduler(envBindings),
+		createClosetCatalogNotifier(createRealtimeService()),
 		repairQueue,
 		garmentFacePackshot
 	);

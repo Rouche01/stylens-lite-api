@@ -2,7 +2,7 @@ import { signDownloadUrlForKey } from '../../../utils/assets.utils';
 import { identityEmbedBox, percentBoxToTrim, type PercentBox } from '../../../utils/bounding_box';
 import { cropJpegWithTrim, orientImageJpeg, resizeJpegMaxSide } from '../../../utils/cf_images.utils';
 import { getImageDimensions } from '../../../utils/image.utils';
-import { Logger, createLogger } from '../../../utils/logger.utils';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import { createClosetDB } from '../../../db';
 import { ClosetDB } from '../../../db/closet';
 import {
@@ -41,8 +41,6 @@ export type EmbedClosetCropParams = {
 	category?: string;
 	/** Extract subcategory; brim-only hat boxes are expanded before cropping. */
 	subcategory?: string;
-	/** Optional child logger (e.g. with identity_run_id) for this embed/query. */
-	log?: Logger;
 };
 
 export type EmbedClosetCropResult = {
@@ -113,8 +111,7 @@ export class CropEncoder {
 		private images: ImagesBinding,
 		private embedder: ImageEmbedProvider,
 		private vectors: ClosetVectorStore | undefined,
-		private closet: ClosetDB,
-		private log: Logger
+		private closet: ClosetDB
 	) {}
 
 	async embedClosetCrop(params: EmbedClosetCropParams): Promise<EmbedClosetCropResult> {
@@ -147,7 +144,7 @@ export class CropEncoder {
 
 	async upsertPreparedCrop(
 		embedded: PreparedClosetCrop,
-		params: { id?: string; userId: string; category: string; closetItemId?: string; log?: Logger }
+		params: { id?: string; userId: string; category: string; closetItemId?: string }
 	): Promise<UpsertClosetCropResult> {
 		const closetItemId = params.closetItemId?.trim();
 		const vectorId = resolveClosetVectorId({
@@ -161,7 +158,7 @@ export class CropEncoder {
 			color: embedded.crop_color ? colorSignatureToMetadata(embedded.crop_color) : undefined,
 		});
 		const mutation = await this.requireVectors().upsert(vectorId, embedded.vector, metadata);
-		const log = params.log ?? this.log;
+		const log = getServiceLogger('outfit_identity');
 		log.info('identity_vector_upserted', {
 			vector_id: vectorId,
 			user_id: metadata.user_id,
@@ -203,7 +200,7 @@ export class CropEncoder {
 			(a, b) => b.identity_score - a.identity_score
 		);
 		const matches = neighbors.filter((match) => isIdentityMatch(match.identity_score));
-		const log = params.log ?? this.log;
+		const log = getServiceLogger('outfit_identity');
 		log.info('identity_vector_queried', {
 			match_count: matches.length,
 			neighbor_count: queried.count,
@@ -265,11 +262,12 @@ export class CropEncoder {
 	}
 
 	async deleteVector(vectorId: string): Promise<void> {
+		const log = getServiceLogger('outfit_identity');
 		try {
 			await this.requireVectors().deleteByIds([vectorId]);
-			this.log.info('identity_vector_deleted', { vector_id: vectorId });
+			log.info('identity_vector_deleted', { vector_id: vectorId });
 		} catch (err) {
-			this.log.warn('identity_vector_delete_failed', { vector_id: vectorId }, err);
+			log.warn('identity_vector_delete_failed', { vector_id: vectorId }, err);
 		}
 	}
 
@@ -309,7 +307,7 @@ export class CropEncoder {
 
 	private async embedCrop(params: EmbedClosetCropParams): Promise<EmbeddedCrop> {
 		const { imageKey, signal, category, subcategory } = params;
-		const log = (params.log ?? this.log).child({ image_key: imageKey, provider: this.embedder.name });
+		const log = getServiceLogger('outfit_identity', { image_key: imageKey, provider: this.embedder.name });
 
 		// Brim-only hat boxes grow to include the crown; other boxes pass through unchanged.
 		const boundingBox = identityEmbedBox(params.boundingBox, { category, subcategory }) ?? params.boundingBox;
@@ -400,17 +398,15 @@ type IdentityEnv = Env & {
 	CLOSET_EMBED_PROVIDER?: string;
 };
 
-export const createCropEncoder = (envBindings: Env, log?: Logger) => {
+export const createCropEncoder = (envBindings: Env) => {
 	const env = envBindings as IdentityEnv;
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({ service: 'outfit_identity' });
 	const index = envBindings.CLOSET_ITEMS;
 	return new CropEncoder(
 		envBindings.OUTFIT_PHOTOS_BUCKET,
 		envBindings.IMAGES,
 		createImageEmbedProvider(env),
 		index ? new ClosetVectorStore(index) : undefined,
-		createClosetDB(envBindings.GOSTYLENS_DB),
-		logger
+		createClosetDB(envBindings.GOSTYLENS_DB)
 	);
 };
 

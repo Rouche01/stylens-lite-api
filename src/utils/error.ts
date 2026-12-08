@@ -1,5 +1,6 @@
 import { error } from 'itty-router';
-import type { LogContext, Logger } from 'utils/logger.utils';
+import type { LogContext } from 'utils/logger.utils';
+import { getLogger } from 'utils/loggerContext';
 
 const EXPECTED_CLIENT_ERROR_MARKERS = ['FREE_LIMIT_REACHED', 'NOT_FOUND', 'IMAGE_UPLOAD_TIMEOUT'];
 
@@ -15,7 +16,8 @@ export function isExpectedClientError(err: unknown): boolean {
 	return EXPECTED_CLIENT_ERROR_MARKERS.some((marker) => err.message.includes(marker));
 }
 
-export function logRouteError(log: Logger, message: string, err: unknown, context?: LogContext): void {
+export function logRouteError(message: string, err: unknown, context?: LogContext): void {
+	const log = getLogger();
 	if (isExpectedClientError(err)) {
 		log.warn(message, context, err);
 		return;

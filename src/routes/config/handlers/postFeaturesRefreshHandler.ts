@@ -2,8 +2,9 @@ import { error, RequestHandler } from 'itty-router';
 import { env } from 'cloudflare:workers';
 import { ApiRequest } from 'types';
 import { refreshPostHogFlagDefinitions } from 'services/posthog.svc';
+import { getLogger } from 'utils/loggerContext';
 
-const postFeaturesRefreshHandler: RequestHandler<ApiRequest> = async (request) => {
+const postFeaturesRefreshHandler: RequestHandler<ApiRequest> = async () => {
 	try {
 		const result = await refreshPostHogFlagDefinitions(env);
 		if (!result.refreshed) {
@@ -13,12 +14,12 @@ const postFeaturesRefreshHandler: RequestHandler<ApiRequest> = async (request) =
 			});
 		}
 
-		request.log?.info('posthog_flag_definitions_refreshed', { source: 'admin' });
+		getLogger().info('posthog_flag_definitions_refreshed', { source: 'admin' });
 		return new Response(JSON.stringify(result), {
 			headers: { 'Content-Type': 'application/json' },
 		});
 	} catch (err) {
-		request.log?.error('posthog_flag_definitions_refresh_failed', { source: 'admin' }, err);
+		getLogger().error('posthog_flag_definitions_refresh_failed', { source: 'admin' }, err);
 		return error(500, 'Internal Server Error');
 	}
 };

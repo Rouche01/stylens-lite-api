@@ -8,6 +8,7 @@ import {
 } from '../src/services/identity/logging/calibrationLabel';
 import type { ResolveClosetMatchResult } from '../src/services/identity/write/types';
 import type { Logger } from '../src/utils/logger.utils';
+import { runWithLogger } from '../src/utils/loggerContext';
 
 function match(partial?: Partial<ClosetItemMatchWithOutfit>): ClosetItemMatchWithOutfit {
 	return {
@@ -113,11 +114,13 @@ describe('buildResolveCalibrationLabel', () => {
 describe('logResolveCalibrationLabel', () => {
 	it('emits identity_calibration_label once for a clear resolve', () => {
 		const info = vi.fn();
-		const log = { info } as unknown as Logger;
-		logResolveCalibrationLabel(log, {
-			match: match(),
-			decision: 'same',
-			result: result(),
+		const log = { info, child: () => log } as unknown as Logger;
+		runWithLogger(log, () => {
+			logResolveCalibrationLabel({
+				match: match(),
+				decision: 'same',
+				result: result(),
+			});
 		});
 		expect(info).toHaveBeenCalledWith(
 			IdentityCalibrationLogEvents.LABEL,
@@ -129,11 +132,13 @@ describe('logResolveCalibrationLabel', () => {
 
 	it('skips failed resolves', () => {
 		const info = vi.fn();
-		const log = { info } as unknown as Logger;
-		logResolveCalibrationLabel(log, {
-			match: match(),
-			decision: 'new',
-			result: result({ identity_status: 'failed', identity_reason: 'embed_failed', closet_item_id: null }),
+		const log = { info, child: () => log } as unknown as Logger;
+		runWithLogger(log, () => {
+			logResolveCalibrationLabel({
+				match: match(),
+				decision: 'new',
+				result: result({ identity_status: 'failed', identity_reason: 'embed_failed', closet_item_id: null }),
+			});
 		});
 		expect(info).not.toHaveBeenCalled();
 	});

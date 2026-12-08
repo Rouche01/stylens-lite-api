@@ -25,7 +25,7 @@ const deleteClosetItemHandler: RequestHandler<ProvisionedAuthRequest> = async (r
 		});
 
 	} catch (err) {
-		logRouteError(request.log, 'delete_closet_item_failed', err, { item_id: request.params.id });
+		logRouteError('delete_closet_item_failed', err, { item_id: request.params.id });
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

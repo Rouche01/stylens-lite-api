@@ -1,5 +1,6 @@
 import { VoltMemClient, type DomainStats, type MemoryHit, type WriteResult } from '@voltmem/client';
-import { Logger, createLogger, serializeError } from '../utils/logger.utils';
+import { serializeError, type Logger } from '../utils/logger.utils';
+import { getServiceLogger } from '../utils/loggerContext';
 import type { StyleEntryTagName } from '../db/types';
 
 /** Text classification tags that map to cross-session VoltMem facts (v1). */
@@ -24,10 +25,11 @@ export function isVoltMemWriteTag(tag: string): boolean {
 }
 
 export class VoltMemServiceImpl implements VoltMemService {
-	constructor(
-		private client: VoltMemClient,
-		private log: Logger
-	) {}
+	constructor(private client: VoltMemClient) {}
+
+	private get log(): Logger {
+		return getServiceLogger('voltmem');
+	}
 
 	async rememberFromTag(
 		userId: string,
@@ -78,14 +80,13 @@ export class VoltMemServiceImpl implements VoltMemService {
 /**
  * Fail-open factory: returns null when URL/key are missing so style stream still works.
  */
-export const createVoltMemService = (env: Env, log?: Logger): VoltMemService | null => {
+export const createVoltMemService = (env: Env): VoltMemService | null => {
 	const baseUrl = env.VOLTMEM_URL?.trim();
 	const apiKey = env.VOLTMEM_API_KEY?.trim();
 	if (!baseUrl || !apiKey) {
 		return null;
 	}
 
-	const logger = (log ?? createLogger({ env: env.ENV_NAME })).child({ service: 'voltmem' });
 	const client = new VoltMemClient({ baseUrl, apiKey });
-	return new VoltMemServiceImpl(client, logger);
+	return new VoltMemServiceImpl(client);
 };

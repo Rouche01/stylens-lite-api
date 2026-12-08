@@ -62,7 +62,6 @@ describe('runClosetVectorRepair', () => {
 			job: JOB,
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({ action: 'ack', reason: 'stamped' });
@@ -84,7 +83,6 @@ describe('runClosetVectorRepair', () => {
 			job: JOB,
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 			attempts: 1,
 		});
 
@@ -103,7 +101,6 @@ describe('runClosetVectorRepair', () => {
 			job: JOB,
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 			attempts: 1,
 		});
 
@@ -121,7 +118,6 @@ describe('runClosetVectorRepair', () => {
 			job: JOB,
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({ action: 'ack', reason: 'already_stamped' });
@@ -142,7 +138,6 @@ describe('runClosetVectorRepair', () => {
 				},
 			},
 			identity: harness.identity,
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({ action: 'ack', reason: 'missing_item' });
@@ -158,7 +153,6 @@ describe('runClosetVectorRepair', () => {
 			job: JOB,
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 			attempts: VECTOR_REPAIR_MAX_ATTEMPTS,
 			queue: {
 				send: async (job, options) => {
@@ -189,7 +183,6 @@ describe('runClosetVectorRepair', () => {
 			job: { kind: 'closet_vector_backfill', mode: 'scan' },
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 			queue: {
 				send: async (job) => {
 					sent.push(job);
@@ -219,7 +212,6 @@ describe('runClosetVectorRepair', () => {
 			job: { kind: 'closet_vector_backfill', mode: 'scan' },
 			closet: harness.closet,
 			identity: harness.identity,
-			log: silentLogger(),
 			resumeClaimedNew: async (match) => {
 				resumed.push(match.id);
 			},
@@ -235,26 +227,20 @@ describe('enqueueClosetVectorBackfillScan', () => {
 	it('sends a scan job and swallows send failures', async () => {
 		const sent: unknown[] = [];
 		expect(
-			await enqueueClosetVectorBackfillScan(
-				{
-					send: async (job) => {
-						sent.push(job);
-					},
+			await enqueueClosetVectorBackfillScan({
+				send: async (job) => {
+					sent.push(job);
 				},
-				silentLogger()
-			)
+			})
 		).toBe(true);
 		expect(sent).toEqual([{ kind: 'closet_vector_backfill', mode: 'scan' }]);
 
 		expect(
-			await enqueueClosetVectorBackfillScan(
-				{
-					send: async () => {
-						throw new Error('queue down');
-					},
+			await enqueueClosetVectorBackfillScan({
+				send: async () => {
+					throw new Error('queue down');
 				},
-				silentLogger()
-			)
+			})
 		).toBe(false);
 	});
 });

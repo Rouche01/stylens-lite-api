@@ -107,7 +107,6 @@ describe('runClosetMatchDigest', () => {
 					return { tokensFound: 1, tokensSent: 1, tokensFailed: 0, staleTokensRemoved: 0 };
 				},
 			},
-			log: silentLogger(),
 			nowMs: NOW,
 		});
 
@@ -129,7 +128,6 @@ describe('runClosetMatchDigest', () => {
 					return { tokensFound: 1, tokensSent: 1, tokensFailed: 0, staleTokensRemoved: 0 };
 				},
 			},
-			log: silentLogger(),
 			nowMs: NOW,
 		});
 

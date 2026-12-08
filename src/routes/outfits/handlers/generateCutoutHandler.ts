@@ -57,7 +57,7 @@ const generateCutoutHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'Provide label and/or boundingBox');
 		}
 
-		const cutoutService = createCutoutService(env, request.log);
+		const cutoutService = createCutoutService(env);
 		const result = await cutoutService.cutoutFromR2({
 			imageKey,
 			label,
@@ -89,7 +89,7 @@ const generateCutoutHandler: RequestHandler<ApiRequest> = async (request) => {
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'admin_generate_cutout_failed', err);
+		logRouteError('admin_generate_cutout_failed', err);
 		if (err instanceof SyntaxError) {
 			return error(400, 'Request body must be JSON: { imageKey, label? , boundingBox? }');
 		}

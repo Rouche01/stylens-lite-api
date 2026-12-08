@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createUserEmailPrefsDB } from 'db';
 import { error, RequestHandler } from 'itty-router';
 import { ProvisionedAuthRequest } from 'types';
+import { getLogger } from 'utils/loggerContext';
 
 const getEmailPrefsHandler: RequestHandler<ProvisionedAuthRequest> = async (request) => {
 	try {
@@ -18,7 +19,7 @@ const getEmailPrefsHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			{ headers: { 'Content-Type': 'application/json' } }
 		);
 	} catch (err) {
-		request.log.error('email_prefs_get_failed', {}, err);
+		getLogger().error('email_prefs_get_failed', {}, err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

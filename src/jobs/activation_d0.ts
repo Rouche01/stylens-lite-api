@@ -2,7 +2,8 @@ import { createEmailSegmentsDB } from '../db/email_segments';
 import { createEmailService } from '../services/email';
 import { buildUnsubscribeUrl } from '../utils/email_unsubscribe.utils';
 import { isEnvFlagEnabled } from '../utils/env_flag.utils';
-import { createLogger, Logger } from '../utils/logger.utils';
+import { createLogger } from '../utils/logger.utils';
+import { getLogger, getOptionalLogger, runWithLogger, withLogContext } from '../utils/loggerContext';
 import { createPostHogSink } from '../services/posthog.svc';
 import {
 	filterByAllowlist,
@@ -24,29 +25,36 @@ export type ActivationD0JobResult = {
  */
 export async function runActivationD0Job(
 	env: Env,
-	ctx: ExecutionContext,
-	log?: Logger
+	ctx: ExecutionContext
 ): Promise<ActivationD0JobResult> {
+	if (getOptionalLogger()) {
+		return withLogContext({ job: 'activation_d0' }, () => executeActivationD0Job(env));
+	}
+
 	const sink = createPostHogSink(env);
-	const logger = (
-		log ??
-		createLogger({
-			env: env.ENV_NAME,
-			sink,
-			context: { job: 'activation_d0' },
-		})
-	).child({ job: 'activation_d0' });
+	const logger = createLogger({
+		env: env.ENV_NAME,
+		sink,
+		context: { job: 'activation_d0' },
+	});
+	try {
+		return await runWithLogger(logger, () => executeActivationD0Job(env));
+	} finally {
+		sink?.flush(ctx);
+	}
+}
+
+async function executeActivationD0Job(env: Env): Promise<ActivationD0JobResult> {
+	const logger = getLogger();
 
 	if (!isEnvFlagEnabled(env.EMAIL_LIFECYCLE_CRON_ENABLED)) {
 		logger.info('activation_d0_skipped', { reason: 'cron_disabled' });
-		sink?.flush(ctx);
 		return { candidates: 0, eligible: 0, sent: 0, skipped: 0, failed: 0 };
 	}
 
 	const apiBase = env.EMAIL_API_BASE_URL?.trim();
 	if (!apiBase) {
 		logger.warn('activation_d0_skipped', { reason: 'missing_EMAIL_API_BASE_URL' });
-		sink?.flush(ctx);
 		return { candidates: 0, eligible: 0, sent: 0, skipped: 0, failed: 0 };
 	}
 
@@ -61,7 +69,6 @@ export async function runActivationD0Job(
 			reason: 'empty_allowlist_dev_only',
 			candidates: candidates.length,
 		});
-		sink?.flush(ctx);
 		return {
 			candidates: candidates.length,
 			eligible: 0,
@@ -78,7 +85,7 @@ export async function runActivationD0Job(
 		restrict_allowlist: restrict,
 	});
 
-	const emailService = createEmailService(env, logger);
+	const emailService = createEmailService(env);
 	const deepLinkUrl = env.EMAIL_APP_DEEP_LINK?.trim() || 'https://gostylens.app';
 
 	let sent = 0;
@@ -127,7 +134,6 @@ export async function runActivationD0Job(
 		failed,
 	});
 
-	sink?.flush(ctx);
 	return {
 		candidates: candidates.length,
 		eligible: eligible.length,

@@ -39,7 +39,7 @@ const toggleSessionFavouriteHandler: RequestHandler<ProvisionedAuthRequest> = as
             headers: { 'Content-Type': 'application/json' },
         });
     } catch (err) {
-        logRouteError(request.log, 'toggle_session_favourite_failed', err, { session_id: request.params.sessionId });
+        logRouteError('toggle_session_favourite_failed', err, { session_id: request.params.sessionId });
         if (err instanceof Error) {
             return error(400, err.message);
         }

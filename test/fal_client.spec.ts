@@ -228,7 +228,7 @@ describe('falPostJson', () => {
 		);
 
 		const ctx = createExecutionContext();
-		const tokenledger = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret', createLogger({ env: 'dev' }));
+		const tokenledger = new TokenledgerServiceImpl('http://127.0.0.1:3000', 'test-secret');
 
 		await runWithExecutionContext(ctx, () =>
 			falPostJson({

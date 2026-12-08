@@ -36,7 +36,7 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 				await styleAnalysisDB.addMessage({ role: 'assistant', sessionId, content: completeText });
 
 				// Trigger FCM push notification to the user in the background (to test push notifications)
-				const pushService = createPushService(env, request.log);
+				const pushService = createPushService(env);
 				pushService.sendPushNotificationInBackground(
 					request.user.dbId,
 					'Style Advice Ready',
@@ -54,7 +54,7 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			},
 		});
 	} catch (err) {
-		logRouteError(request.log, 'stream_session_failed', err, { session_id: request.params.sessionId });
+		logRouteError('stream_session_failed', err, { session_id: request.params.sessionId });
 		if (err instanceof ImageUploadTimeoutError) {
 			return apiError(408, err.message, 'IMAGE_UPLOAD_TIMEOUT');
 		}

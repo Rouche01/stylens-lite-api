@@ -43,7 +43,7 @@ const generateAvatarHandler: RequestHandler<ApiRequest> = async (request) => {
 		}
 
 		const avatarsDB = createAvatarsDB(env.GOSTYLENS_DB);
-		const avatarService = createAvatarService(env, request.log);
+		const avatarService = createAvatarService(env);
 
 		if (!avatarId) {
 			const active = await avatarsDB.getActiveAvatar(userId);
@@ -96,7 +96,7 @@ const generateAvatarHandler: RequestHandler<ApiRequest> = async (request) => {
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'admin_generate_avatar_failed', err);
+		logRouteError('admin_generate_avatar_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

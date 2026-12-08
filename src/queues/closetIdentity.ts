@@ -20,7 +20,7 @@ import { persistIdentityRunArtifact } from '../services/identity/logging/runArti
 import { notifyClosetCatalogIfChanged } from '../services/identity/notify/catalogBroadcast';
 import { enqueueGarmentFacesForCreatedItems } from '../services/closet_face/garmentFace.svc';
 import { createRealtimeService } from '../services/realtime.svc';
-import type { Logger } from '../utils/logger.utils';
+import { getLogger } from '../utils/loggerContext';
 
 export type ClosetIdentityQueueMessage =
 	| ClosetIdentityQueueJob
@@ -30,16 +30,16 @@ export type ClosetIdentityQueueMessage =
 
 export async function handleClosetIdentityQueue(
 	batch: MessageBatch<ClosetIdentityQueueMessage>,
-	env: Env,
-	log: Logger
+	env: Env
 ): Promise<void> {
+	const log = getLogger();
 	const closet = createClosetDB(env.GOSTYLENS_DB);
-	const identity = createOutfitIdentityService(env, log);
+	const identity = createOutfitIdentityService(env);
 	const realtime = createRealtimeService();
 
 	for (const message of batch.messages) {
 		if (isClosetIdentitySettleJob(message.body)) {
-			await handleSettleMessage(message as Message<ClosetIdentitySettleJob>, closet, realtime, log);
+			await handleSettleMessage(message as Message<ClosetIdentitySettleJob>, closet, realtime);
 			continue;
 		}
 
@@ -48,8 +48,7 @@ export async function handleClosetIdentityQueue(
 				message as Message<ClosetVectorRepairJob | ClosetVectorBackfillJob>,
 				closet,
 				identity,
-				env.CLOSET_IDENTITY_QUEUE,
-				log
+				env.CLOSET_IDENTITY_QUEUE
 			);
 			continue;
 		}
@@ -61,14 +60,12 @@ export async function handleClosetIdentityQueue(
 			job: identityJob,
 			closet,
 			process: (params) => identity.process(params),
-			log,
 			attempts: message.attempts,
 			envName: env.ENV_NAME,
 			onRunCompleted: (artifact) =>
 				persistIdentityRunArtifact({
 					envName: env.ENV_NAME,
 					artifact,
-					log,
 				}),
 			notifyCatalog: ({ userId, outfitId, items }) =>
 				notifyClosetCatalogIfChanged({
@@ -76,18 +73,13 @@ export async function handleClosetIdentityQueue(
 					outfitId,
 					items,
 					realtime,
-					log,
 				}),
 			enqueueGarmentFaces: async (result) => {
-				await enqueueGarmentFacesForCreatedItems(
-					env,
-					{
-						userId: identityJob.userId,
-						imageKey: result.image_key,
-						items: result.items,
-					},
-					log
-				);
+				await enqueueGarmentFacesForCreatedItems(env, {
+					userId: identityJob.userId,
+					imageKey: result.image_key,
+					items: result.items,
+				});
 			},
 		});
 
@@ -104,7 +96,6 @@ export async function handleClosetIdentityQueue(
 				userId,
 				closet,
 				realtime,
-				log,
 				queue: env.CLOSET_IDENTITY_QUEUE,
 				scheduleOnRetry: true,
 			});
@@ -118,15 +109,13 @@ async function handleVectorRepairMessage(
 	message: Message<ClosetVectorRepairJob | ClosetVectorBackfillJob>,
 	closet: ReturnType<typeof createClosetDB>,
 	identity: ReturnType<typeof createOutfitIdentityService>,
-	queue: Queue,
-	log: Logger
+	queue: Queue
 ): Promise<void> {
 	try {
 		const decision = await runClosetVectorRepair({
 			job: message.body,
 			closet,
 			identity,
-			log,
 			attempts: message.attempts,
 			queue,
 			resumeClaimedNew: (match) =>
@@ -142,7 +131,7 @@ async function handleVectorRepairMessage(
 		}
 		message.ack();
 	} catch (err) {
-		log.error(
+		getLogger().error(
 			'closet_vector_repair_failed',
 			{
 				kind: message.body.kind,
@@ -161,9 +150,9 @@ async function handleVectorRepairMessage(
 async function handleSettleMessage(
 	message: Message<ClosetIdentitySettleJob>,
 	closet: ReturnType<typeof createClosetDB>,
-	realtime: ReturnType<typeof createRealtimeService>,
-	log: Logger
+	realtime: ReturnType<typeof createRealtimeService>
 ): Promise<void> {
+	const log = getLogger();
 	const userId = message.body?.userId?.trim();
 	if (!userId) {
 		log.warn('closet_identity_settle_missing_user');
@@ -176,7 +165,6 @@ async function handleSettleMessage(
 			userId,
 			closet,
 			realtime,
-			log,
 			scheduleOnRetry: false,
 		});
 		if (decision.action === 'retry') {

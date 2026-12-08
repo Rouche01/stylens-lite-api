@@ -27,7 +27,7 @@ const embedClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'userId and category are both required to upsert');
 		}
 
-		const identityService = createOutfitIdentityService(env, request.log);
+		const identityService = createOutfitIdentityService(env);
 		const crop = {
 			imageKey: parsed.imageKey,
 			boundingBox: parsed.boundingBox,
@@ -48,7 +48,7 @@ const embedClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'admin_identity_embed_failed', err);
+		logRouteError('admin_identity_embed_failed', err);
 		return identityRouteError(
 			err,
 			'Request body must be JSON: { imageKey, boundingBox, userId?, category?, id?, closetItemId? }'

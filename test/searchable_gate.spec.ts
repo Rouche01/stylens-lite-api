@@ -19,7 +19,6 @@ describe('awaitSearchableOrDegrade', () => {
 			closet: harness.closet,
 			identity: harness.identity,
 			wait: { timeoutMs: 0, pollMs: 0, now: Date.now, sleep: async () => {} },
-			log: silentLogger(),
 			reason: 'prior_creates',
 		});
 
@@ -39,7 +38,6 @@ describe('awaitSearchableOrDegrade', () => {
 			closet: harness.closet,
 			identity: harness.identity,
 			wait: { timeoutMs: 0, pollMs: 0, now: Date.now, sleep: async () => {} },
-			log: silentLogger(),
 			reason: 'prior_creates',
 		});
 
@@ -59,7 +57,6 @@ describe('awaitSearchableOrDegrade', () => {
 			closet: harness.closet,
 			identity: harness.identity,
 			wait: { timeoutMs: 1000, pollMs: 10, now: Date.now, sleep: async () => {} },
-			log: silentLogger(),
 			reason: 'prior_creates',
 		});
 
@@ -85,7 +82,6 @@ describe('awaitPriorCreatesSearchable', () => {
 			closet: harness.closet,
 			identity: harness.identity,
 			wait: { timeoutMs: 0, pollMs: 0, now: Date.now, sleep: async () => {} },
-			log: silentLogger(),
 		});
 
 		expect(result.indexed).toEqual(['pending-1']);

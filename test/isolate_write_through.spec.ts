@@ -157,15 +157,6 @@ async function tileDerivedKey(query: { x: string; y: string; w: string; h: strin
 function tileRequest(
 	query: { key?: string; x?: string; y?: string; w?: string; h?: string },
 ): ApiRequest {
-	const log = {
-		debug() {},
-		info() {},
-		warn() {},
-		error() {},
-		child() {
-			return log;
-		},
-	};
 	return {
 		query: {
 			key: SOURCE_KEY,
@@ -177,7 +168,6 @@ function tileRequest(
 			cutout: '0',
 			...query,
 		},
-		log,
 	} as unknown as ApiRequest;
 }
 

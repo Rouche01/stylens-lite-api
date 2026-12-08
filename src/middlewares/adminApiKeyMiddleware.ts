@@ -1,6 +1,7 @@
 import { error, RequestHandler } from 'itty-router';
 import { env } from 'cloudflare:workers';
 import { verifyTimingSafe } from 'utils/crypto';
+import { getLogger } from 'utils/loggerContext';
 import { ApiRequest } from 'types';
 
 function readAdminApiKey(request: ApiRequest, allowQueryParam: boolean): string | null {
@@ -25,7 +26,7 @@ function createAdminApiKeyMiddleware(allowQueryParam: boolean): RequestHandler<A
 		const expectedKey = env.ADMIN_API_KEY;
 
 		if (!expectedKey) {
-			request.log.error('admin_api_key_missing');
+			getLogger().error('admin_api_key_missing');
 			return error(500, 'Internal server error');
 		}
 

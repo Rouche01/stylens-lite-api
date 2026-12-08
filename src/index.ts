@@ -1,5 +1,4 @@
 import { error, Router } from 'itty-router';
-import { loggingMiddleware } from './middlewares/loggingMiddleware';
 import styleAnalysisRouter from './routes/style_analysis';
 import assetsRouter from './routes/assets';
 import usersRouter from './routes/users';
@@ -12,17 +11,15 @@ import configRouter from './routes/config';
 import emailRouter from './routes/email';
 import { createLogger } from './utils/logger.utils';
 import { runWithExecutionContext } from './utils/executionContext';
+import { getLogger, runWithLogger } from './utils/loggerContext';
 import { apiError } from './utils/error';
 import { createPostHogSink, refreshPostHogFlagDefinitions } from './services/posthog.svc';
 import { runActivationD0Job } from './jobs/activation_d0';
 import { runDailyStyleNudgeJob } from './jobs/daily_style_nudge';
 import { enqueueClosetVectorBackfillScan } from './services/identity/jobs/closetVectorRepair';
 import { dispatchQueue } from './queues';
-import type { ApiRequest } from './types';
 
 const router = Router();
-
-router.all('*', loggingMiddleware);
 
 // Mount the style analysis router at the /style-analysis path
 router.all('/style-analysis/*', styleAnalysisRouter.fetch);
@@ -58,17 +55,16 @@ export default {
 			},
 		});
 
-		const apiRequest = request as ApiRequest;
-		apiRequest.log = log;
-
-		let response: Response;
-
-		try {
-			response = await runWithExecutionContext(ctx, () => router.fetch(request, env, ctx));
-		} catch (err) {
-			log.error('unhandled_request_error', { status: 500 }, err);
-			response = apiError(500, 'Internal Server Error');
-		}
+		const response = await runWithExecutionContext(ctx, () =>
+			runWithLogger(log, async () => {
+				try {
+					return await router.fetch(request, env, ctx);
+				} catch (err) {
+					getLogger().error('unhandled_request_error', { status: 500 }, err);
+					return apiError(500, 'Internal Server Error');
+				}
+			})
+		);
 
 		sink?.flush(ctx);
 		return response;
@@ -90,28 +86,32 @@ export default {
 		});
 
 		try {
-			await runWithExecutionContext(ctx, async () => {
-				// Single lifecycle cron today; local probes may pass a different cron string.
-				try {
-					const refresh = await refreshPostHogFlagDefinitions(env);
-					if (refresh.refreshed) {
-						log.info('posthog_flag_definitions_refreshed');
-					} else {
-						log.debug('posthog_flag_definitions_refresh_skipped', {
-							reason: refresh.reason,
-							...refresh.checks,
-						});
+			await runWithExecutionContext(ctx, () =>
+				runWithLogger(log, async () => {
+					try {
+						// Single lifecycle cron today; local probes may pass a different cron string.
+						try {
+							const refresh = await refreshPostHogFlagDefinitions(env);
+							if (refresh.refreshed) {
+								log.info('posthog_flag_definitions_refreshed');
+							} else {
+								log.debug('posthog_flag_definitions_refresh_skipped', {
+									reason: refresh.reason,
+									...refresh.checks,
+								});
+							}
+						} catch (err) {
+							log.warn('posthog_flag_definitions_refresh_failed', {}, err);
+						}
+						await enqueueClosetVectorBackfillScan(env.CLOSET_IDENTITY_QUEUE);
+						await runActivationD0Job(env, ctx);
+						await runDailyStyleNudgeJob(env, ctx);
+					} catch (err) {
+						getLogger().error('scheduled_handler_failed', { cron: controller.cron }, err);
+						throw err;
 					}
-				} catch (err) {
-					log.warn('posthog_flag_definitions_refresh_failed', {}, err);
-				}
-				await enqueueClosetVectorBackfillScan(env.CLOSET_IDENTITY_QUEUE, log);
-				await runActivationD0Job(env, ctx, log);
-				await runDailyStyleNudgeJob(env, ctx, log);
-			});
-		} catch (err) {
-			log.error('scheduled_handler_failed', { cron: controller.cron }, err);
-			throw err;
+				})
+			);
 		} finally {
 			sink?.flush(ctx);
 		}

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import type { Logger } from 'utils/logger.utils';
+import { getServiceLogger } from 'utils/loggerContext';
 import { createTokenledgerService, type TokenledgerService } from '../tokenledger.svc';
 
 /** Domain tag for spend / latency dashboards — not the Fal model id. */
@@ -42,7 +42,6 @@ export type FalPostJsonParams = {
 	signal?: AbortSignal;
 	/** Overrides {@link FAL_TIMEOUT_MS} for this use case. */
 	timeoutMs?: number;
-	log?: Logger;
 	/**
 	 * Tokenledger call-site ingest. `undefined` → soft-enable from env;
 	 * `null` → skip (tests / explicit off).
@@ -159,8 +158,7 @@ export async function falPostJson<T = unknown>(params: FalPostJsonParams): Promi
 	const model = modelFromEndpoint(params.endpoint, params.model);
 	const timeoutMs = params.timeoutMs ?? FAL_TIMEOUT_MS[params.useCase];
 	const { signal, timedOut } = composeSignal(params.signal, timeoutMs);
-	const log = params.log?.child({
-		service: 'fal',
+	const log = getServiceLogger('fal', {
 		provider: 'fal',
 		model,
 		use_case: params.useCase,

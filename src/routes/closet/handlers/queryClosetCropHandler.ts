@@ -29,7 +29,7 @@ const queryClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, parsed.error);
 		}
 
-		const identityService = createOutfitIdentityService(env, request.log);
+		const identityService = createOutfitIdentityService(env);
 		const result = await identityService.queryClosetCrop({
 			imageKey: parsed.imageKey,
 			boundingBox: parsed.boundingBox,
@@ -44,7 +44,7 @@ const queryClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'admin_identity_query_failed', err);
+		logRouteError('admin_identity_query_failed', err);
 		return identityRouteError(
 			err,
 			'Request body must be JSON: { imageKey, boundingBox, userId?, category?, topK? }'

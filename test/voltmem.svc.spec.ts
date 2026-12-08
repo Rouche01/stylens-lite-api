@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { VoltMemClient } from '@voltmem/client';
 import { createVoltMemService, isVoltMemWriteTag, VoltMemServiceImpl } from '../src/services/voltmem.svc';
-import { createLogger } from '../src/utils/logger.utils';
 
 describe('isVoltMemWriteTag', () => {
 	it('accepts prefs, constraint, and occasion tags', () => {
@@ -25,7 +24,6 @@ describe('createVoltMemService', () => {
 });
 
 describe('VoltMemServiceImpl', () => {
-	const log = createLogger({ env: 'dev' });
 	let add: ReturnType<typeof vi.fn>;
 	let search: ReturnType<typeof vi.fn>;
 	let domainStats: ReturnType<typeof vi.fn>;
@@ -46,7 +44,7 @@ describe('VoltMemServiceImpl', () => {
 			search,
 			domainStats,
 		} as unknown as VoltMemClient;
-		service = new VoltMemServiceImpl(client, log);
+		service = new VoltMemServiceImpl(client);
 	});
 
 	it('rememberFromTag maps write tags to client.add with summary', async () => {

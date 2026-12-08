@@ -10,7 +10,8 @@
  */
 
 import type { ClosetItemMatchWithOutfit } from '../../../db/closet';
-import type { LogContext, Logger } from '../../../utils/logger.utils';
+import type { LogContext } from '../../../utils/logger.utils';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import type { ResolveClosetMatchResult } from '../write/types';
 
 export const IdentityCalibrationLogEvents = {
@@ -104,18 +105,18 @@ export function resolveCalibrationLabelLogContext(label: ResolveCalibrationLabel
 }
 
 /** Fail-open: never throws. */
-export function logResolveCalibrationLabel(
-	log: Logger,
-	params: {
-		match: ClosetItemMatchWithOutfit;
-		decision: 'same' | 'new';
-		result: ResolveClosetMatchResult;
-	}
-): void {
+export function logResolveCalibrationLabel(params: {
+	match: ClosetItemMatchWithOutfit;
+	decision: 'same' | 'new';
+	result: ResolveClosetMatchResult;
+}): void {
 	try {
 		const label = buildResolveCalibrationLabel(params);
 		if (!label) return;
-		log.info(IdentityCalibrationLogEvents.LABEL, resolveCalibrationLabelLogContext(label));
+		getServiceLogger('outfit_identity').info(
+			IdentityCalibrationLogEvents.LABEL,
+			resolveCalibrationLabelLogContext(label)
+		);
 	} catch {
 		// observability only
 	}

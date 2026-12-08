@@ -5,7 +5,7 @@ import { AVATAR_FRAMING_RESPONSE_FORMAT } from '../../llm/schemas/avatar_framing
 import { AVATAR_FRAMING_SYSTEM_PROMPT, AVATAR_FRAMING_USER_PROMPT } from '../../llm/prompts/avatar_framing';
 import { AvatarImageError, AvatarImageProvider, createAvatarImageProvider } from './providers';
 import { fetchImageAsArrayBuffer } from '../../utils/assets.utils';
-import { Logger, createLogger } from '../../utils/logger.utils';
+import { getServiceLogger } from '../../utils/loggerContext';
 import { MessageEntry } from '../../utils/types';
 
 export type AvatarGenerationJob = {
@@ -32,8 +32,7 @@ export class AvatarService {
 		private llmService: LLMService,
 		private imageProvider: AvatarImageProvider,
 		private queue: Queue<AvatarGenerationJob>,
-		private bucket: R2Bucket,
-		private log: Logger
+		private bucket: R2Bucket
 	) {}
 
 	async maybeEnqueueFromOutfitImage(params: {
@@ -42,7 +41,7 @@ export class AvatarService {
 		imageUrl: string;
 	}): Promise<MaybeEnqueueResult> {
 		const { userId, imageKey, imageUrl } = params;
-		const log = this.log.child({ user_id: userId, source_image_key: imageKey });
+		const log = getServiceLogger('avatar', { user_id: userId, source_image_key: imageKey });
 
 		const existing = await this.avatarsDB.getActiveAvatar(userId);
 		if (existing) {
@@ -105,7 +104,7 @@ export class AvatarService {
 	}
 
 	async generate(job: AvatarGenerationJob): Promise<void> {
-		const log = this.log.child({
+		const log = getServiceLogger('avatar', {
 			user_id: job.userId,
 			avatar_id: job.avatarId,
 			source_image_key: job.sourceImageKey,
@@ -140,7 +139,7 @@ export class AvatarService {
 	async failGeneration(avatarId: string, err: unknown): Promise<void> {
 		const message = err instanceof Error ? err.message : String(err);
 		await this.avatarsDB.markFailed(avatarId, message);
-		this.log.warn('avatar_marked_failed', { avatar_id: avatarId, error_message: message }, err);
+		getServiceLogger('avatar').warn('avatar_marked_failed', { avatar_id: avatarId, error_message: message }, err);
 	}
 
 	isRetryableGenerateError(err: unknown): boolean {
@@ -190,14 +189,12 @@ export class AvatarService {
 	}
 }
 
-export const createAvatarService = (envBindings: Env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({ service: 'avatar' });
+export const createAvatarService = (envBindings: Env) => {
 	return new AvatarService(
 		createAvatarsDB(envBindings.GOSTYLENS_DB),
 		createLLMService({ useCase: ModelUseCase.AVATAR_FRAMING, provider: ModelProvider.CLAUDE }),
 		createAvatarImageProvider(envBindings),
 		envBindings.AVATAR_GENERATION_QUEUE,
-		envBindings.OUTFIT_PHOTOS_BUCKET,
-		logger
+		envBindings.OUTFIT_PHOTOS_BUCKET
 	);
 };

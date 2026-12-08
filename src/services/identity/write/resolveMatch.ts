@@ -1,6 +1,7 @@
 import type { ClosetItemMatchWithOutfit } from '../../../db/closet';
 import type { ExtractionConfidence } from '../../../types';
 import { reconcileClosetAppearance } from '../../../utils/closet_appearance';
+import { getServiceLogger } from '../../../utils/loggerContext';
 import { closetMatchProbeFromPrepared, preparedFromProbeEmbed } from '../encode/probeEmbed';
 import type { PreparedClosetCrop } from '../encode/cropEncoder';
 import { closetWearVectorId } from '../encode/vectorize.store';
@@ -70,7 +71,7 @@ async function resolveSame(
 		match,
 		result.closet_item_id ?? match.candidate_closet_item_id
 	);
-	logResolveCalibrationLabel(deps.log, { match, decision: 'same', result });
+	logResolveCalibrationLabel({ match, decision: 'same', result });
 	return result;
 }
 
@@ -79,12 +80,13 @@ async function resolveNew(
 	match: ClosetItemMatchWithOutfit,
 	signal?: AbortSignal
 ): Promise<ResolveClosetMatchResult> {
+	const log = getServiceLogger('outfit_identity');
 	const item = clothingItemFromMatch(match);
 	let prepared: PreparedClosetCrop;
 	try {
 		prepared = await preparedForResolve(deps, match, signal);
 	} catch (err) {
-		deps.log.warn(
+		log.warn(
 			'outfit_identity_resolve_embed_failed',
 			{ match_id: match.id, image_key: match.outfit_image_key },
 			err
@@ -110,7 +112,7 @@ async function resolveNew(
 	});
 	// Junk peek labels must not become tiles (same as createGate / extract sanitize).
 	if (appearance.outcome === 'ignore') {
-		deps.log.warn('closet_item_ignored', {
+		log.warn('closet_item_ignored', {
 			match_id: match.id,
 			reason: 'ignored_unusable_box',
 			label: item.label,
@@ -152,7 +154,7 @@ async function resolveNew(
 			probeEmbed: closetMatchProbeFromPrepared(prepared),
 		});
 		if (appearance.reconciled) {
-			deps.log.info('closet_appearance_reconciled', {
+			log.info('closet_appearance_reconciled', {
 				match_id: match.id,
 				closet_item_id: closetItemId,
 				extract_label: item.label,
@@ -164,7 +166,7 @@ async function resolveNew(
 			});
 		}
 	} catch (err) {
-		deps.log.warn(
+		log.warn(
 			'outfit_identity_resolve_d1_failed',
 			{ match_id: match.id, closet_item_id: closetItemId },
 			err
@@ -193,7 +195,7 @@ async function resolveNew(
 	const result = await completeResolvedNew(deps, match, closetItemId, prepared.crop_blur_hash, false);
 	// Fresh tile from ask→new: same display packshot path as silent create.
 	await enqueuePackshotForDisplayFace(deps, match, closetItemId);
-	logResolveCalibrationLabel(deps.log, { match, decision: 'new', result });
+	logResolveCalibrationLabel({ match, decision: 'new', result });
 	return result;
 }
 
@@ -232,7 +234,7 @@ async function finishResolvedSame(
 
 	await indexWearPrototype(deps, match, closetItemId);
 
-	deps.log.info('outfit_identity_resolve_same', {
+	getServiceLogger('outfit_identity').info('outfit_identity_resolve_same', {
 		match_id: match.id,
 		outfit_id: match.outfit_id,
 		closet_item_id: closetItemId,
@@ -269,10 +271,11 @@ async function enqueuePackshotForDisplayFace(
 	if (!deps.garmentFacePackshot) return;
 	if (!match.bounding_box) return;
 
+	const log = getServiceLogger('outfit_identity');
 	try {
 		const face = await deps.closet.getClosetItemFace(match.user_id, closetItemId);
 		if (face?.flatlay_image_key?.trim()) {
-			deps.log.info('garment_face_packshot_skip_existing', {
+			log.info('garment_face_packshot_skip_existing', {
 				match_id: match.id,
 				closet_item_id: closetItemId,
 			});
@@ -292,7 +295,7 @@ async function enqueuePackshotForDisplayFace(
 			boundingBox: match.bounding_box,
 		});
 	} catch (err) {
-		deps.log.warn(
+		log.warn(
 			'garment_face_packshot_enqueue_failed',
 			{ match_id: match.id, closet_item_id: closetItemId },
 			err
@@ -309,9 +312,10 @@ async function indexWearPrototype(
 	match: ClosetItemMatchWithOutfit,
 	closetItemId: string
 ): Promise<void> {
+	const log = getServiceLogger('outfit_identity');
 	const prepared = preparedFromProbeEmbed(match.probe_embed, match.outfit_image_key);
 	if (!prepared) {
-		deps.log.info('outfit_identity_wear_prototype_skipped', {
+		log.info('outfit_identity_wear_prototype_skipped', {
 			match_id: match.id,
 			closet_item_id: closetItemId,
 			reason: 'no_probe',
@@ -326,15 +330,14 @@ async function indexWearPrototype(
 			userId: match.user_id,
 			category,
 			closetItemId,
-			log: deps.log,
 		});
-		deps.log.info('outfit_identity_wear_prototype_upserted', {
+		log.info('outfit_identity_wear_prototype_upserted', {
 			match_id: match.id,
 			closet_item_id: closetItemId,
 			vector_id: wearVectorId,
 		});
 	} catch (err) {
-		deps.log.warn(
+		log.warn(
 			'outfit_identity_wear_prototype_failed',
 			{ match_id: match.id, closet_item_id: closetItemId },
 			err
@@ -372,12 +375,13 @@ async function finishIncompleteResolvedNew(
 	closetItemId: string,
 	signal?: AbortSignal
 ): Promise<ResolveClosetMatchResult> {
+	const log = getServiceLogger('outfit_identity');
 	const item = clothingItemFromMatch(match);
 	let prepared: PreparedClosetCrop;
 	try {
 		prepared = await preparedForResolve(deps, match, signal);
 	} catch (err) {
-		deps.log.warn(
+		log.warn(
 			'outfit_identity_resolve_embed_failed',
 			{ match_id: match.id, image_key: match.outfit_image_key },
 			err
@@ -402,7 +406,7 @@ async function finishIncompleteResolvedNew(
 		cropColor: prepared.crop_color,
 	});
 	if (appearance.outcome === 'ignore') {
-		deps.log.warn('closet_item_ignored', {
+		log.warn('closet_item_ignored', {
 			match_id: match.id,
 			closet_item_id: closetItemId,
 			reason: 'ignored_unusable_box',
@@ -434,7 +438,7 @@ async function finishIncompleteResolvedNew(
 			probeEmbed: closetMatchProbeFromPrepared(prepared),
 		});
 		if (appearance.reconciled) {
-			deps.log.info('closet_appearance_reconciled', {
+			log.info('closet_appearance_reconciled', {
 				match_id: match.id,
 				closet_item_id: closetItemId,
 				extract_label: item.label,
@@ -448,7 +452,7 @@ async function finishIncompleteResolvedNew(
 	} catch (err) {
 		const created = await deps.closet.getClosetItemSummary(closetItemId);
 		if (!created) {
-			deps.log.warn(
+			log.warn(
 				'outfit_identity_resolve_d1_failed',
 				{ match_id: match.id, closet_item_id: closetItemId },
 				err
@@ -494,7 +498,7 @@ async function completeResolvedNew(
 		blurHash,
 	});
 
-	deps.log.info('outfit_identity_resolve_new', {
+	getServiceLogger('outfit_identity').info('outfit_identity_resolve_new', {
 		match_id: match.id,
 		outfit_id: match.outfit_id,
 		closet_item_id: closetItemId,

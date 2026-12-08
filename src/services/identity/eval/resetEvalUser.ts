@@ -1,6 +1,6 @@
 import { ClosetDB } from 'db/closet';
 import { closetItemVectorId, ClosetVectorStore } from '../encode/vectorize.store';
-import type { Logger } from 'utils/logger.utils';
+import { getServiceLogger } from 'utils/loggerContext';
 import type { EvalUserClosetPurgeCounts } from 'db/closet/eval_reset';
 
 const VECTOR_DELETE_CHUNK = 64;
@@ -55,10 +55,9 @@ export async function resetEvalUserCloset(params: {
 	env: ResetEvalUserEnv;
 	closet: ClosetDB;
 	userId: string;
-	log?: Logger;
 }): Promise<ResetEvalUserResult> {
 	const userId = assertEvalUserAllowed(params.env, params.userId);
-	const log = params.log?.child({ service: 'eval_reset', user_id: userId });
+	const log = getServiceLogger('eval_reset', { user_id: userId });
 
 	const closetItemIds = await params.closet.listClosetItemIdsForUser(userId);
 	let vectorsDeleted = 0;
@@ -79,7 +78,7 @@ export async function resetEvalUserCloset(params: {
 					vectorsDeleted += chunk.length;
 				} catch (err) {
 					vectorsFailed += chunk.length;
-					log?.warn('eval_reset_vector_chunk_failed', { chunk_size: chunk.length }, err);
+					log.warn('eval_reset_vector_chunk_failed', { chunk_size: chunk.length }, err);
 				}
 			}
 		}
@@ -91,21 +90,21 @@ export async function resetEvalUserCloset(params: {
 			vectorsDeleted += sweep.deleted;
 			vectorsFailed += sweep.failed;
 			vectorSweepRounds = sweep.rounds;
-			log?.info('eval_reset_vector_sweep', {
+			log.info('eval_reset_vector_sweep', {
 				deleted: sweep.deleted,
 				failed: sweep.failed,
 				rounds: sweep.rounds,
 			});
 		} catch (err) {
-			log?.warn('eval_reset_vector_sweep_failed', {}, err);
+			log.warn('eval_reset_vector_sweep_failed', {}, err);
 			vectorsFailed += 1;
 		}
 	} else if (closetItemIds.length > 0) {
-		log?.warn('eval_reset_vectorize_unbound', { closet_item_count: closetItemIds.length });
+		log.warn('eval_reset_vectorize_unbound', { closet_item_count: closetItemIds.length });
 	}
 
 	const d1 = await params.closet.purgeUserClosetState(userId);
-	log?.info('eval_user_closet_reset', {
+	log.info('eval_user_closet_reset', {
 		closet_item_ids: closetItemIds.length,
 		vectors_deleted: vectorsDeleted,
 		vectors_failed: vectorsFailed,

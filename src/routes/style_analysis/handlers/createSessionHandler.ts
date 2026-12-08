@@ -42,7 +42,7 @@ const createSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'create_session_failed', err);
+		logRouteError('create_session_failed', err);
 		if (err instanceof Error) {
 			const statusCode = err.message.includes('FREE_LIMIT_REACHED') ? 403 : 400;
 			return error(statusCode, err.message);

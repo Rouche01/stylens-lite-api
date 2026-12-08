@@ -2,14 +2,14 @@ import {
 	createGarmentFaceService,
 	type GarmentFaceJob,
 } from '../services/closet_face/garmentFace.svc';
-import type { Logger } from '../utils/logger.utils';
+import { getLogger } from '../utils/loggerContext';
 
 export async function handleClosetGarmentFaceQueue(
 	batch: MessageBatch<GarmentFaceJob>,
-	env: Env,
-	log: Logger
+	env: Env
 ): Promise<void> {
-	const service = createGarmentFaceService(env, log);
+	const log = getLogger();
+	const service = createGarmentFaceService(env);
 
 	for (const message of batch.messages) {
 		const body = message.body;

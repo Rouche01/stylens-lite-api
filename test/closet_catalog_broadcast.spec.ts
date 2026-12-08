@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { notifyClosetCatalogIfChanged } from '../src/services/identity/notify/catalogBroadcast';
 import type { Logger } from '../src/utils/logger.utils';
+import { runWithLogger } from '../src/utils/loggerContext';
 
 describe('notifyClosetCatalogIfChanged', () => {
 	it('broadcasts browse ids once and logs count without item payloads', async () => {
 		const realtime = memoryCatalogRealtime();
 		const log = capturingLogger();
 
-		const sent = await notifyClosetCatalogIfChanged({
-			userId: 'u1',
-			outfitId: 'outfit-1',
-			items: [
-				{ closet_item_id: 'top-1', identity_status: 'created', category: 'top', subcategory: 'shirt' },
-				{ closet_item_id: 'socks-1', identity_status: 'created', category: 'accessory', subcategory: 'socks' },
-			],
-			realtime,
-			log,
-		});
+		const sent = await runWithLogger(log, () =>
+			notifyClosetCatalogIfChanged({
+				userId: 'u1',
+				outfitId: 'outfit-1',
+				items: [
+					{ closet_item_id: 'top-1', identity_status: 'created', category: 'top', subcategory: 'shirt' },
+					{ closet_item_id: 'socks-1', identity_status: 'created', category: 'accessory', subcategory: 'socks' },
+				],
+				realtime,
+			})
+		);
 
 		expect(sent).toBe(true);
 		expect(realtime.events).toEqual([
@@ -48,7 +50,6 @@ describe('notifyClosetCatalogIfChanged', () => {
 				{ closet_item_id: 'socks-1', identity_status: 'created', category: 'accessory', subcategory: 'socks' },
 			],
 			realtime,
-			log: silentLogger(),
 		});
 
 		expect(sent).toBe(false);
@@ -65,7 +66,6 @@ describe('notifyClosetCatalogIfChanged', () => {
 					throw new Error('realtime down');
 				},
 			},
-			log: silentLogger(),
 		});
 
 		expect(sent).toBe(false);

@@ -43,7 +43,7 @@ const updateSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
             headers: { 'Content-Type': 'application/json' },
         });
     } catch (err) {
-        logRouteError(request.log, 'update_session_failed', err, { session_id: request.params.sessionId });
+        logRouteError('update_session_failed', err, { session_id: request.params.sessionId });
         if (err instanceof Error) {
             return error(400, err.message);
         }

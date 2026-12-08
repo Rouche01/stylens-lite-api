@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/services/posthog.svc', () => ({
-	createPostHogSink: () => ({ flush: () => undefined }),
+	createPostHogSink: vi.fn(() => ({ flush: vi.fn() })),
 }));
 
 vi.mock('../src/db/daily_style_nudge', () => ({
@@ -13,8 +13,11 @@ vi.mock('../src/services/push.svc', () => ({
 }));
 
 import { createDailyStyleNudgeDB } from '../src/db/daily_style_nudge';
+import { createPostHogSink } from '../src/services/posthog.svc';
 import { createPushService } from '../src/services/push.svc';
 import { runDailyStyleNudgeJob } from '../src/jobs/daily_style_nudge';
+import { createLogger, type LogContext, type LogSink } from '../src/utils/logger.utils';
+import { runWithLogger } from '../src/utils/loggerContext';
 
 describe('runDailyStyleNudgeJob', () => {
 	it('no-ops when cron flag is disabled', async () => {
@@ -76,7 +79,7 @@ describe('runDailyStyleNudgeJob', () => {
 		} as unknown as Env;
 
 		const nowMs = Date.UTC(2026, 8, 24, 10, 5, 0);
-		const result = await runDailyStyleNudgeJob(env, {} as ExecutionContext, undefined, nowMs);
+		const result = await runDailyStyleNudgeJob(env, {} as ExecutionContext, nowMs);
 
 		expect(result.timezones_in_window).toBe(1);
 		expect(result.sent).toBe(1);
@@ -114,7 +117,6 @@ describe('runDailyStyleNudgeJob', () => {
 		const result = await runDailyStyleNudgeJob(
 			env,
 			{} as ExecutionContext,
-			undefined,
 			Date.UTC(2026, 8, 24, 14, 0, 0)
 		);
 
@@ -144,7 +146,6 @@ describe('runDailyStyleNudgeJob', () => {
 		const result = await runDailyStyleNudgeJob(
 			env,
 			{} as ExecutionContext,
-			undefined,
 			Date.UTC(2026, 8, 24, 10, 0, 0)
 		);
 
@@ -152,5 +153,55 @@ describe('runDailyStyleNudgeJob', () => {
 		expect(result.eligible).toBe(0);
 		expect(result.sent).toBe(0);
 		expect(listCandidates).not.toHaveBeenCalled();
+	});
+
+	it('reuses ambient logger with job context without creating a duplicate PostHog sink', async () => {
+		vi.mocked(createPostHogSink).mockClear();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const entries: Array<{ message: string; attributes: LogContext }> = [];
+		const sink: LogSink = {
+			emitLog(_level, message, attributes) {
+				entries.push({ message, attributes });
+			},
+			captureException: vi.fn(),
+			flush: vi.fn(),
+		};
+		const root = createLogger({
+			env: 'dev',
+			sink,
+			context: { handler: 'scheduled', cron: '0 * * * *' },
+		});
+
+		const listDistinctPushTimezones = vi.fn().mockResolvedValue(['UTC']);
+		vi.mocked(createDailyStyleNudgeDB).mockReturnValue({
+			listDistinctPushTimezones,
+			listCandidates: vi.fn(),
+			markNotified: vi.fn(),
+		} as never);
+
+		const env = {
+			ENV_NAME: 'dev',
+			DAILY_STYLE_NUDGE_CRON_ENABLED: 'true',
+			EMAIL_SEND_ALLOWLIST: '',
+			GOSTYLENS_DB: {},
+			FCM_SERVICE_ACCOUNT_JSON: '{}',
+		} as unknown as Env;
+
+		await runWithLogger(root, () =>
+			runDailyStyleNudgeJob(env, {} as ExecutionContext, Date.UTC(2026, 8, 24, 10, 0, 0))
+		);
+
+		expect(createPostHogSink).not.toHaveBeenCalled();
+		expect(entries).toContainEqual(
+			expect.objectContaining({
+				message: 'daily_style_nudge_skipped',
+				attributes: expect.objectContaining({
+					handler: 'scheduled',
+					cron: '0 * * * *',
+					job: 'daily_style_nudge',
+					reason: 'empty_allowlist_dev_only',
+				}),
+			})
+		);
 	});
 });

@@ -1,5 +1,5 @@
 import type { ClosetDB, ClosetItemMatchWithOutfit } from '../../../db/closet';
-import type { Logger } from '../../../utils/logger.utils';
+import { getLogger } from '../../../utils/loggerContext';
 import { preparedFromProbeEmbed } from '../encode/probeEmbed';
 import { closetItemVectorId } from '../encode/vectorize.store';
 import type { CropEncoder, PreparedClosetCrop } from '../encode/cropEncoder';
@@ -63,9 +63,9 @@ export function vectorRepairRetryDelaySeconds(attempts: number): number {
 }
 
 export async function enqueueClosetVectorBackfillScan(
-	queue: Pick<Queue, 'send'>,
-	log: Logger
+	queue: Pick<Queue, 'send'>
 ): Promise<boolean> {
+	const log = getLogger();
 	try {
 		await queue.send({ kind: 'closet_vector_backfill', mode: 'scan' } satisfies ClosetVectorBackfillJob);
 		log.info('closet_vector_backfill_scan_enqueued');
@@ -80,7 +80,6 @@ export async function runClosetVectorRepair(params: {
 	job: ClosetVectorRepairJob | ClosetVectorBackfillJob;
 	closet: ClosetVectorRepairStore;
 	identity: ClosetVectorRepairIdentity;
-	log: Logger;
 	attempts?: number;
 	queue?: Pick<Queue, 'send'>;
 	resumeClaimedNew?: (match: ClosetItemMatchWithOutfit) => Promise<unknown>;
@@ -89,16 +88,17 @@ export async function runClosetVectorRepair(params: {
 		return runClosetVectorBackfillScan(params);
 	}
 
+	const log = getLogger();
 	const closetItemId =
 		(isClosetVectorRepairJob(params.job) ? params.job.closetItemId : params.job.closetItemId)?.trim() ?? '';
 	if (!closetItemId) {
-		params.log.warn('closet_vector_repair_invalid_job');
+		log.warn('closet_vector_repair_invalid_job');
 		return { action: 'ack', reason: 'invalid' };
 	}
 
 	const item = await params.closet.getClosetItemSummary(closetItemId);
 	if (!item) {
-		params.log.info('closet_vector_repair_missing_item', {
+		log.info('closet_vector_repair_missing_item', {
 			closet_item_id: closetItemId,
 			kind: isClosetVectorRepairJob(params.job) ? params.job.kind : params.job.kind,
 		});
@@ -116,7 +116,7 @@ export async function runClosetVectorRepair(params: {
 	const found = await params.identity.getVectorsByIds([vectorId]);
 	if (found.length > 0) {
 		await params.closet.stampVectorIndexedAt(closetItemId);
-		params.log.info('closet_vector_repair_stamped', { closet_item_id: closetItemId, vector_id: vectorId });
+		log.info('closet_vector_repair_stamped', { closet_item_id: closetItemId, vector_id: vectorId });
 		return { action: 'ack', reason: 'stamped' };
 	}
 
@@ -131,15 +131,15 @@ export async function runClosetVectorRepair(params: {
 			category: item.category,
 			closetItemId,
 		});
-		params.log.info('closet_vector_repair_reupserted', { closet_item_id: closetItemId, vector_id: vectorId });
+		log.info('closet_vector_repair_reupserted', { closet_item_id: closetItemId, vector_id: vectorId });
 	} catch (err) {
-		params.log.warn('closet_vector_repair_reupsert_failed', { closet_item_id: closetItemId }, err);
+		log.warn('closet_vector_repair_reupsert_failed', { closet_item_id: closetItemId }, err);
 	}
 
 	const attempts = params.attempts ?? 1;
 	if (attempts >= VECTOR_REPAIR_MAX_ATTEMPTS) {
 		await params.closet.setClosetIndexStatus(closetItemId, 'index_degraded');
-		params.log.warn('closet_vector_repair_exhausted', {
+		log.warn('closet_vector_repair_exhausted', {
 			closet_item_id: closetItemId,
 			attempts,
 		});
@@ -150,7 +150,7 @@ export async function runClosetVectorRepair(params: {
 					{ delaySeconds: VECTOR_REPAIR_BACKFILL_DELAY_SECONDS }
 				);
 			} catch (err) {
-				params.log.warn('closet_vector_backfill_enqueue_failed', { closet_item_id: closetItemId }, err);
+				log.warn('closet_vector_backfill_enqueue_failed', { closet_item_id: closetItemId }, err);
 			}
 		}
 		return { action: 'ack', reason: 'exhausted' };
@@ -162,10 +162,10 @@ export async function runClosetVectorRepair(params: {
 async function runClosetVectorBackfillScan(params: {
 	closet: ClosetVectorRepairStore;
 	identity: ClosetVectorRepairIdentity;
-	log: Logger;
 	queue?: Pick<Queue, 'send'>;
 	resumeClaimedNew?: (match: ClosetItemMatchWithOutfit) => Promise<unknown>;
 }): Promise<ClosetVectorRepairDecision> {
+	const log = getLogger();
 	const itemIds = await params.closet.listUnindexedClosetItemIds(VECTOR_BACKFILL_SCAN_LIMIT);
 	let stamped = 0;
 	let enqueued = 0;
@@ -184,7 +184,7 @@ async function runClosetVectorBackfillScan(params: {
 					await params.queue.send({ kind: 'closet_vector_backfill', closetItemId } satisfies ClosetVectorBackfillJob);
 					enqueued += 1;
 				} catch (err) {
-					params.log.warn('closet_vector_backfill_enqueue_failed', { closet_item_id: closetItemId }, err);
+					log.warn('closet_vector_backfill_enqueue_failed', { closet_item_id: closetItemId }, err);
 				}
 			}
 		}
@@ -198,7 +198,7 @@ async function runClosetVectorBackfillScan(params: {
 			await params.resumeClaimedNew(match);
 			resumed += 1;
 		} catch (err) {
-			params.log.warn(
+			log.warn(
 				'closet_vector_backfill_orphan_resume_failed',
 				{ match_id: match.id, closet_item_id: match.resolved_closet_item_id },
 				err
@@ -206,7 +206,7 @@ async function runClosetVectorBackfillScan(params: {
 		}
 	}
 
-	params.log.info('closet_vector_backfill_scanned', {
+	log.info('closet_vector_backfill_scanned', {
 		unindexed: itemIds.length,
 		stamped,
 		enqueued,

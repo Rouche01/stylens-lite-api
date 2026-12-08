@@ -22,6 +22,7 @@ import {
 import type { StyleEntryTag } from '../src/db/types';
 import type { MessageEntry, RemoteImage } from '../src/utils/types';
 import type { LogContext, Logger } from '../src/utils/logger.utils';
+import { runWithLogger } from '../src/utils/loggerContext';
 
 const PRIMARY: StyleEntryTag['tag'] = 'session_state:primary_outfit_image';
 const ALT: StyleEntryTag['tag'] = 'session_state:alt_outfit_image';
@@ -88,7 +89,6 @@ describe('enqueueClosetIdentityJobs', () => {
 		const result = await enqueueClosetIdentityJobs({
 			queue,
 			closet,
-			log: silentLogger(),
 			userId: 'u1',
 			images,
 			sessionId: 's1',
@@ -116,7 +116,6 @@ describe('enqueueClosetIdentityJobs', () => {
 		const result = await enqueueClosetIdentityFromClassification({
 			queue,
 			closet,
-			log: silentLogger(),
 			userId: 'u1',
 			message: { role: 'user', remoteImages: [remoteImage('users/u1/a.jpg')] },
 			tags: [{ tag: 'session_state:occasion', payload: { occasion: 'wedding' } }],
@@ -137,7 +136,6 @@ describe('enqueueClosetIdentityJobs', () => {
 		const result = await enqueueClosetIdentityJobs({
 			queue,
 			closet,
-			log: silentLogger(),
 			userId: 'u1',
 			images: [remoteImage('users/u1/a.jpg')],
 			entryId: 'e1',
@@ -160,7 +158,6 @@ describe('enqueueClosetIdentityJobs', () => {
 		const result = await enqueueClosetIdentityJobs({
 			queue,
 			closet,
-			log: silentLogger(),
 			userId: 'u1',
 			images: [remoteImage('users/u1/a.jpg')],
 			entryId: 'e1',
@@ -186,7 +183,6 @@ describe('runClosetIdentityJob', () => {
 			process: async () => {
 				throw new IdentityBusyError('u1');
 			},
-			log: silentLogger(),
 		});
 		applyQueueDecision(message, decision);
 
@@ -213,7 +209,6 @@ describe('runClosetIdentityJob', () => {
 				processed += 1;
 				return null;
 			},
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({ action: 'ack', reason: 'done' });
@@ -233,7 +228,6 @@ describe('runClosetIdentityJob', () => {
 					'D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_FOREIGNKEY)'
 				);
 			},
-			log: silentLogger(),
 		});
 		applyQueueDecision(message, decision);
 
@@ -258,7 +252,6 @@ describe('runClosetIdentityJob', () => {
 					items: [],
 				} satisfies ProcessOutfitImageResult;
 			},
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({ action: 'ack', reason: 'completed' });
@@ -275,33 +268,34 @@ describe('runClosetIdentityJob', () => {
 		const { log, events } = capturingLogger();
 		let seenRunId: string | undefined;
 
-		const decision = await runClosetIdentityJob({
-			job: { ...queueJob(), identityRunId: 'run-fixed-1', sessionId: 's1', entryId: 'e1' },
-			closet,
-			process: async (params) => {
-				seenRunId = params.identityRunId;
-				return {
-					outfit_id: 'outfit-1',
-					image_key: params.imageKey,
-					extraction: { items: [] } as never,
-					items: [
-						catalogItem({
-							closet_item_id: 'c1',
-							identity_status: 'created',
-							category: 'top',
-							subcategory: 'shirt',
-						}),
-						catalogItem({
-							closet_item_id: null,
-							identity_status: 'ask',
-							category: 'bottom',
-							subcategory: 'pants',
-						}),
-					],
-				};
-			},
-			log,
-		});
+		const decision = await runWithLogger(log, () =>
+			runClosetIdentityJob({
+				job: { ...queueJob(), identityRunId: 'run-fixed-1', sessionId: 's1', entryId: 'e1' },
+				closet,
+				process: async (params) => {
+					seenRunId = params.identityRunId;
+					return {
+						outfit_id: 'outfit-1',
+						image_key: params.imageKey,
+						extraction: { items: [] } as never,
+						items: [
+							catalogItem({
+								closet_item_id: 'c1',
+								identity_status: 'created',
+								category: 'top',
+								subcategory: 'shirt',
+							}),
+							catalogItem({
+								closet_item_id: null,
+								identity_status: 'ask',
+								category: 'bottom',
+								subcategory: 'pants',
+							}),
+						],
+					};
+				},
+			})
+		);
 
 		expect(decision).toEqual({ action: 'ack', reason: 'completed' });
 		expect(seenRunId).toBe('run-fixed-1');
@@ -330,20 +324,21 @@ describe('runClosetIdentityJob', () => {
 		const { log, events } = capturingLogger();
 		let seenRunId: string | undefined;
 
-		await runClosetIdentityJob({
-			job: queueJob(),
-			closet,
-			process: async (params) => {
-				seenRunId = params.identityRunId;
-				return {
-					outfit_id: 'outfit-1',
-					image_key: params.imageKey,
-					extraction: { items: [] } as never,
-					items: [],
-				};
-			},
-			log,
-		});
+		await runWithLogger(log, () =>
+			runClosetIdentityJob({
+				job: queueJob(),
+				closet,
+				process: async (params) => {
+					seenRunId = params.identityRunId;
+					return {
+						outfit_id: 'outfit-1',
+						image_key: params.imageKey,
+						extraction: { items: [] } as never,
+						items: [],
+					};
+				},
+			})
+		);
 
 		expect(seenRunId).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -372,14 +367,12 @@ describe('runClosetIdentityJob', () => {
 					catalogItem({ closet_item_id: null, identity_status: 'ask', category: 'top', subcategory: 'sweater' }),
 				],
 			}),
-			log: silentLogger(),
 			notifyCatalog: ({ userId, outfitId, items }) =>
 				notifyClosetCatalogIfChanged({
 					userId,
 					outfitId,
 					items,
 					realtime,
-					log: silentLogger(),
 				}),
 		});
 
@@ -412,14 +405,12 @@ describe('runClosetIdentityJob', () => {
 					catalogItem({ closet_item_id: null, identity_status: 'ask', category: 'top', subcategory: 'shirt' }),
 				],
 			}),
-			log: silentLogger(),
 			notifyCatalog: ({ userId, outfitId, items }) =>
 				notifyClosetCatalogIfChanged({
 					userId,
 					outfitId,
 					items,
 					realtime,
-					log: silentLogger(),
 				}),
 		});
 
@@ -438,7 +429,6 @@ describe('runClosetIdentityJob', () => {
 			job: queueJob(),
 			closet: failedCloset,
 			process: async () => null,
-			log: silentLogger(),
 			attempts: IDENTITY_FAIL_AFTER_ATTEMPTS,
 			notifyCatalog,
 		});
@@ -449,7 +439,6 @@ describe('runClosetIdentityJob', () => {
 			job: queueJob(),
 			closet: doneCloset,
 			process: async () => null,
-			log: silentLogger(),
 			notifyCatalog,
 		});
 
@@ -464,7 +453,6 @@ describe('runClosetIdentityJob', () => {
 			job: queueJob(),
 			closet,
 			process: async () => null,
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({
@@ -484,7 +472,6 @@ describe('runClosetIdentityJob', () => {
 			job: queueJob(),
 			closet,
 			process: async () => null,
-			log: silentLogger(),
 			attempts: IDENTITY_FAIL_AFTER_ATTEMPTS,
 		});
 
@@ -501,7 +488,6 @@ describe('runClosetIdentityJob', () => {
 			job: { ...queueJob(), imageUrl: '' },
 			closet,
 			process: async () => null,
-			log: silentLogger(),
 		});
 
 		expect(decision).toEqual({ action: 'ack', reason: 'invalid' });

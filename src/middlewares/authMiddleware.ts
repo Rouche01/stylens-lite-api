@@ -1,6 +1,7 @@
 import { error, RequestHandler } from 'itty-router';
 import { createAuthService } from '../services/auth.svc';
 import { AuthRequest, AuthUser } from 'types';
+import { enrichLogger, getLogger } from 'utils/loggerContext';
 
 export const authMiddleware: RequestHandler<AuthRequest> = async (request) => {
     const authHeader = request.headers.get('Authorization');
@@ -25,12 +26,12 @@ export const authMiddleware: RequestHandler<AuthRequest> = async (request) => {
 
         // Attach user info to request
         request.user = authUser;
-        request.log = request.log.child({
+        enrichLogger({
             auth_id: authUser.authId,
             db_user_id: authUser.dbId,
         });
     } catch (err) {
-        request.log.warn('jwt_verification_failed', {}, err);
+        getLogger().warn('jwt_verification_failed', {}, err);
         return error(401, 'Unauthorized: Invalid or expired token');
     }
 };

@@ -6,7 +6,8 @@ import {
 	UserEmailPrefsDB,
 } from '../../db';
 import { EmailSendsDB } from '../../db/email_sends';
-import { createLogger, Logger } from '../../utils/logger.utils';
+import type { Logger } from '../../utils/logger.utils';
+import { getServiceLogger } from '../../utils/loggerContext';
 import { EmailProvider } from './providers/base.provider';
 import { createEmailProvider } from './providers';
 import { renderEmailTemplate } from './templates';
@@ -31,9 +32,12 @@ export class EmailService {
 		private usersDB: UsersDB,
 		private prefsDB: UserEmailPrefsDB,
 		private sendsDB: EmailSendsDB,
-		private provider: EmailProvider,
-		private log: Logger
+		private provider: EmailProvider
 	) {}
+
+	private get log(): Logger {
+		return getServiceLogger('email');
+	}
 
 	/**
 	 * Sends a consented lifecycle email. Idempotent per (user, template, campaign).
@@ -122,15 +126,11 @@ export class EmailService {
 	}
 }
 
-export const createEmailService = (envBindings: Env = env, log?: Logger) => {
-	const logger = (log ?? createLogger({ env: envBindings.ENV_NAME })).child({
-		service: 'email',
-	});
+export const createEmailService = (envBindings: Env = env) => {
 	return new EmailService(
 		createUsersDB(envBindings.GOSTYLENS_DB),
 		createUserEmailPrefsDB(envBindings.GOSTYLENS_DB),
 		new EmailSendsDB(envBindings.GOSTYLENS_DB),
-		createEmailProvider(envBindings),
-		logger
+		createEmailProvider(envBindings)
 	);
 };

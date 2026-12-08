@@ -1,6 +1,6 @@
 import type { ClosetDB, ClosetIdentityJobCounts } from '../../../db/closet';
 import { closetIdentityStatusPayload, identityJobsProcessing } from '../../../db/closet';
-import type { Logger } from '../../../utils/logger.utils';
+import { getLogger } from '../../../utils/loggerContext';
 
 export const IDENTITY_PROGRESS_SETTLE_SECONDS = 20;
 
@@ -91,11 +91,11 @@ export async function runClosetIdentityProgress(params: {
 	realtime: {
 		notifyClosetIdentityUpdated(userId: string, payload: ClosetIdentityRealtimePayload): Promise<void>;
 	};
-	log: Logger;
 	nowMs?: number;
 	queue?: Pick<Queue, 'send'>;
 	scheduleOnRetry?: boolean;
 }): Promise<ClosetIdentityProgressDecision> {
+	const log = getLogger();
 	const nowMs = params.nowMs ?? Date.now();
 	const counts = await params.closet.countIdentityJobsByStatus(params.userId);
 	const state = await params.closet.getIdentityProgressState(params.userId);
@@ -110,7 +110,7 @@ export async function runClosetIdentityProgress(params: {
 	if (decision.action === 'started') {
 		await params.closet.markIdentityProgressStarted(params.userId, nowMs);
 		await broadcastProgress(params, counts, 'started');
-		params.log.info('closet_identity_progress_started', {
+		log.info('closet_identity_progress_started', {
 			user_id: params.userId,
 			queued: counts.queued,
 			running: counts.running,
@@ -121,7 +121,7 @@ export async function runClosetIdentityProgress(params: {
 	if (decision.action === 'settled') {
 		await params.closet.markIdentityProgressSettled(params.userId, nowMs);
 		await broadcastProgress(params, counts, 'settled');
-		params.log.info('closet_identity_progress_settled', {
+		log.info('closet_identity_progress_settled', {
 			user_id: params.userId,
 			failed: counts.failed,
 		});
@@ -132,11 +132,11 @@ export async function runClosetIdentityProgress(params: {
 		try {
 			await scheduleClosetIdentitySettle(params.queue, params.userId, decision.delaySeconds);
 		} catch (err) {
-			params.log.warn('closet_identity_settle_enqueue_failed', { user_id: params.userId }, err);
+			log.warn('closet_identity_settle_enqueue_failed', { user_id: params.userId }, err);
 		}
 	}
 
-	params.log.debug('closet_identity_progress_skip', {
+	log.debug('closet_identity_progress_skip', {
 		user_id: params.userId,
 		processing: identityJobsProcessing(counts),
 		decision_action: decision.action,
@@ -153,7 +153,6 @@ async function broadcastProgress(
 		realtime: {
 			notifyClosetIdentityUpdated(userId: string, payload: ClosetIdentityRealtimePayload): Promise<void>;
 		};
-		log: Logger;
 	},
 	counts: ClosetIdentityJobCounts,
 	phase: ClosetIdentityProgressPhase
@@ -165,6 +164,6 @@ async function broadcastProgress(
 			phase,
 		});
 	} catch (err) {
-		params.log.warn('closet_identity_progress_broadcast_failed', { user_id: params.userId, phase }, err);
+		getLogger().warn('closet_identity_progress_broadcast_failed', { user_id: params.userId, phase }, err);
 	}
 }

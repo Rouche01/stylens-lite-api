@@ -3,6 +3,7 @@ import {
 	createOutfitIdentityService,
 	IdentityBusyError,
 	IdentityRunLogEvents,
+	identityRunChildContext,
 	identityRunCompletedLogContext,
 	mintIdentityRunId,
 	summarizeIdentityRunItems,
@@ -18,6 +19,7 @@ import { env } from 'cloudflare:workers';
 import { ApiRequest, AuthRequest } from 'types';
 import type { OutfitExtractionResponse } from 'types/outfit_extraction';
 import { logRouteError } from 'utils/error';
+import { getLogger, withLogContext } from 'utils/loggerContext';
 
 type ExtractOutfitBody = {
 	imageUrl?: string;
@@ -89,109 +91,114 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 		}
 
 		const identityRunId = mintIdentityRunId();
-		if (cachedExtraction) {
-			request.log.info('outfit_extract_cached_reuse', {
-				identity_run_id: identityRunId,
-				item_count: cachedExtraction.items.length,
-				image_key: imageKey,
-			});
-		}
-		const processed = await createOutfitIdentityService(env, request.log).process({
-			userId,
-			imageUrl,
-			imageKey,
-			identityRunId,
-			signal: request.signal,
-			...(cachedExtraction
-				? {
-						cachedExtraction: {
-							...cachedExtraction,
-							image_url: imageUrl,
-						},
-					}
-				: {}),
-		});
-
-		if (!processed) {
-			request.log.warn('outfit_extraction_empty_result', { identity_run_id: identityRunId });
-			return error(400, 'Failed to extract outfit items');
-		}
-
-		// Parity with closet_identity queue: smoke/admin sync extract also gets faces.
-		try {
-			await enqueueGarmentFacesForCreatedItems(
-				env,
-				{
-					userId,
-					imageKey,
-					items: processed.items,
-				},
-				request.log
-			);
-		} catch (err) {
-			request.log.warn('garment_face_enqueue_hook_failed', {
-				outfit_id: processed.outfit_id,
-				error_message: err instanceof Error ? err.message : String(err),
-			});
-		}
-
-		const summary = summarizeIdentityRunItems(processed.items);
-		request.log.info(
-			IdentityRunLogEvents.JOB_COMPLETED,
-			identityRunCompletedLogContext({
+		return await withLogContext(
+			identityRunChildContext({
 				identity_run_id: identityRunId,
 				user_id: userId,
 				image_key: imageKey,
-				outfit_id: processed.outfit_id,
-				summary,
-			})
-		);
-		await persistIdentityRunArtifact({
-			envName: env.ENV_NAME,
-			log: request.log,
-			artifact: buildIdentityRunArtifact({
-				identity_run_id: identityRunId,
-				envName: env.ENV_NAME,
-				source: 'extract',
-				user_id: userId,
-				image_key: imageKey,
-				outfit_id: processed.outfit_id,
-				summary,
 			}),
-		});
-
-		const requestUrl = new URL(request.url);
-		const domain = requestUrl.host;
-
-		// Full identity_probe (1024-d vector) is admin/eval only — never ship to the app.
-		const includeProbe = Boolean(request.isAdmin);
-		const enrichedItems = processed.items.map((item) => {
-			const { identity_probe, ...rest } = item;
-			return {
-				...rest,
-				isolated_image_url: getIsolatedItemUrl({
-					domain,
+			async () => {
+				const log = getLogger();
+				if (cachedExtraction) {
+					log.info('outfit_extract_cached_reuse', {
+						identity_run_id: identityRunId,
+						item_count: cachedExtraction.items.length,
+						image_key: imageKey,
+					});
+				}
+				const processed = await createOutfitIdentityService(env).process({
+					userId,
 					imageUrl,
 					imageKey,
-					boundingBox: item.bounding_box,
-					dimensions: processed.extraction.image_dimensions,
-				}),
-				...(includeProbe && identity_probe ? { identity_probe } : {}),
-			};
-		});
+					identityRunId,
+					signal: request.signal,
+					...(cachedExtraction
+						? {
+								cachedExtraction: {
+									...cachedExtraction,
+									image_url: imageUrl,
+								},
+							}
+						: {}),
+				});
 
-		const enrichedPayload = {
-			...processed.extraction,
-			outfit_id: processed.outfit_id,
-			items: enrichedItems,
-		};
+				if (!processed) {
+					log.warn('outfit_extraction_empty_result', { identity_run_id: identityRunId });
+					return error(400, 'Failed to extract outfit items');
+				}
 
-		return new Response(JSON.stringify(enrichedPayload), {
-			headers: { 'Content-Type': 'application/json' },
-			status: 200,
-		});
+				// Parity with closet_identity queue: smoke/admin sync extract also gets faces.
+				try {
+					await enqueueGarmentFacesForCreatedItems(env, {
+						userId,
+						imageKey,
+						items: processed.items,
+					});
+				} catch (err) {
+					log.warn('garment_face_enqueue_hook_failed', {
+						outfit_id: processed.outfit_id,
+						error_message: err instanceof Error ? err.message : String(err),
+					});
+				}
+
+				const summary = summarizeIdentityRunItems(processed.items);
+				log.info(
+					IdentityRunLogEvents.JOB_COMPLETED,
+					identityRunCompletedLogContext({
+						identity_run_id: identityRunId,
+						user_id: userId,
+						image_key: imageKey,
+						outfit_id: processed.outfit_id,
+						summary,
+					})
+				);
+				await persistIdentityRunArtifact({
+					envName: env.ENV_NAME,
+					artifact: buildIdentityRunArtifact({
+						identity_run_id: identityRunId,
+						envName: env.ENV_NAME,
+						source: 'extract',
+						user_id: userId,
+						image_key: imageKey,
+						outfit_id: processed.outfit_id,
+						summary,
+					}),
+				});
+
+				const requestUrl = new URL(request.url);
+				const domain = requestUrl.host;
+
+				// Full identity_probe (1024-d vector) is admin/eval only — never ship to the app.
+				const includeProbe = Boolean(request.isAdmin);
+				const enrichedItems = processed.items.map((item) => {
+					const { identity_probe, ...rest } = item;
+					return {
+						...rest,
+						isolated_image_url: getIsolatedItemUrl({
+							domain,
+							imageUrl,
+							imageKey,
+							boundingBox: item.bounding_box,
+							dimensions: processed.extraction.image_dimensions,
+						}),
+						...(includeProbe && identity_probe ? { identity_probe } : {}),
+					};
+				});
+
+				const enrichedPayload = {
+					...processed.extraction,
+					outfit_id: processed.outfit_id,
+					items: enrichedItems,
+				};
+
+				return new Response(JSON.stringify(enrichedPayload), {
+					headers: { 'Content-Type': 'application/json' },
+					status: 200,
+				});
+			}
+		);
 	} catch (err) {
-		logRouteError(request.log, 'extract_outfit_failed', err);
+		logRouteError('extract_outfit_failed', err);
 		if (err instanceof IdentityBusyError) {
 			// Eval/admin sync extract only — production capture uses the queue (auto-retry ~30s).
 			// Resolve HTTP never throws IdentityBusyError.

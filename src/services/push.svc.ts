@@ -1,6 +1,7 @@
 import { SignJWT, importPKCS8 } from 'jose';
 import { createPushTokensDB, PushTokensDB } from '../db';
-import { Logger, createLogger, maskToken } from 'utils/logger.utils';
+import { Logger, maskToken } from 'utils/logger.utils';
+import { getServiceLogger } from '../utils/loggerContext';
 import { scheduleBackground } from '../utils/executionContext';
 
 const GOOGLE_OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -113,9 +114,12 @@ function logFcmErrorDetails(log: Logger, errBody: FcmErrorBody, expectedStale: b
 export class PushService {
 	constructor(
 		private pushTokensDB: PushTokensDB,
-		private serviceAccountJson: string,
-		private log: Logger
+		private serviceAccountJson: string
 	) { }
+
+	private get log(): Logger {
+		return getServiceLogger('push');
+	}
 
 	private parseServiceAccount(): FcmServiceAccount {
 		if (!this.serviceAccountJson || this.serviceAccountJson === 'dummy') {
@@ -370,8 +374,7 @@ export class PushService {
 	}
 }
 
-export const createPushService = (env: Env, log?: Logger) => {
+export const createPushService = (env: Env) => {
 	const pushTokensDB = createPushTokensDB(env.GOSTYLENS_DB);
-	const logger = (log ?? createLogger({ env: env.ENV_NAME })).child({ service: 'push' });
-	return new PushService(pushTokensDB, env.FCM_SERVICE_ACCOUNT_JSON, logger);
+	return new PushService(pushTokensDB, env.FCM_SERVICE_ACCOUNT_JSON);
 };

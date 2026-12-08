@@ -3,6 +3,7 @@ import { createAvatarsDB, createUsersDB } from 'db';
 import { error, RequestHandler } from 'itty-router';
 import { createAuthService } from 'services/auth.svc';
 import { ProvisionedAuthRequest } from 'types';
+import { getLogger } from 'utils/loggerContext';
 
 const deleteUserHandler: RequestHandler<ProvisionedAuthRequest> = async (request) => {
 	try {
@@ -39,7 +40,7 @@ const deleteUserHandler: RequestHandler<ProvisionedAuthRequest> = async (request
 			try {
 				await env.OUTFIT_PHOTOS_BUCKET.delete(avatar.avatar_image_key);
 			} catch (r2Err) {
-				request.log.warn(
+				getLogger().warn(
 					'avatar_r2_delete_failed',
 					{ user_id: userId, avatar_image_key: avatar.avatar_image_key },
 					r2Err

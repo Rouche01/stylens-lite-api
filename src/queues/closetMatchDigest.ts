@@ -4,15 +4,15 @@ import {
 	type ClosetMatchDigestJob,
 } from '../services/identity/notify/digest';
 import { createPushService } from '../services/push.svc';
-import type { Logger } from '../utils/logger.utils';
+import { getLogger } from '../utils/loggerContext';
 
 export async function handleClosetMatchDigestQueue(
 	batch: MessageBatch<ClosetMatchDigestJob>,
-	env: Env,
-	log: Logger
+	env: Env
 ): Promise<void> {
+	const log = getLogger();
 	const closet = createClosetDB(env.GOSTYLENS_DB);
-	const push = createPushService(env, log);
+	const push = createPushService(env);
 
 	for (const message of batch.messages) {
 		const userId = message.body?.userId?.trim();
@@ -27,7 +27,6 @@ export async function handleClosetMatchDigestQueue(
 				userId,
 				closet,
 				push,
-				log,
 			});
 			if (decision.action === 'retry') {
 				message.retry({ delaySeconds: decision.delaySeconds });
