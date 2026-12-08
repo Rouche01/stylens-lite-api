@@ -17,7 +17,7 @@ const getClosetIdentityStatusHandler: RequestHandler<ProvisionedAuthRequest> = a
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'get_closet_identity_status_failed', err);
+		logRouteError('get_closet_identity_status_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

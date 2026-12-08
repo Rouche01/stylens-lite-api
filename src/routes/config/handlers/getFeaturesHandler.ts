@@ -7,6 +7,7 @@ import {
 	resolveFeatureFlagSnapshot,
 } from 'services/featureFlags.svc';
 import { createPostHogFlagClient } from 'services/posthog.svc';
+import { getLogger } from 'utils/loggerContext';
 
 const getFeaturesHandler: RequestHandler<AuthRequest> = async (request) => {
 	try {
@@ -38,7 +39,7 @@ const getFeaturesHandler: RequestHandler<AuthRequest> = async (request) => {
 			await client?.shutdown();
 		}
 	} catch (err) {
-		request.log?.error('get_features_failed', {}, err);
+		getLogger().error('get_features_failed', {}, err);
 		return error(500, 'Internal Server Error');
 	}
 };

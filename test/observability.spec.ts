@@ -126,8 +126,10 @@ describe('logRouteError', () => {
 		log.warn = warn;
 		log.error = error;
 
-		logRouteError(log, 'create_session_failed', new Error('FREE_LIMIT_REACHED'));
-		logRouteError(log, 'create_session_failed', new Error('D1 exploded'));
+		runWithLogger(log, () => {
+			logRouteError('create_session_failed', new Error('FREE_LIMIT_REACHED'));
+			logRouteError('create_session_failed', new Error('D1 exploded'));
+		});
 
 		expect(warn).toHaveBeenCalledOnce();
 		expect(error).toHaveBeenCalledOnce();

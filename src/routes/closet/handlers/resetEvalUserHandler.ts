@@ -7,6 +7,7 @@ import {
 } from 'services/identity/eval/resetEvalUser';
 import { ApiRequest } from 'types';
 import { logRouteError } from 'utils/error';
+import { getLogger } from 'utils/loggerContext';
 
 type ResetEvalUserBody = {
 	userId?: string;
@@ -43,10 +44,10 @@ const resetEvalUserHandler: RequestHandler<ApiRequest> = async (request) => {
 		});
 	} catch (err) {
 		if (err instanceof EvalUserResetError) {
-			request.log.warn('eval_user_reset_rejected', { status: err.status, message: err.message });
+			getLogger().warn('eval_user_reset_rejected', { status: err.status, message: err.message });
 			return error(err.status, err.message);
 		}
-		logRouteError(request.log, 'eval_user_reset_failed', err);
+		logRouteError('eval_user_reset_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

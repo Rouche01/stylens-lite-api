@@ -88,7 +88,7 @@ const searchCatalogHandler: RequestHandler<ApiRequest> = async (request) => {
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'admin_catalog_search_failed', err);
+		logRouteError('admin_catalog_search_failed', err);
 		if (err instanceof SyntaxError) {
 			return error(400, 'Request body must be JSON: { imageKey, boundingBox, color?, subcategory? }');
 		}

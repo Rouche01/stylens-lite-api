@@ -96,7 +96,7 @@ const generateAvatarHandler: RequestHandler<ApiRequest> = async (request) => {
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'admin_generate_avatar_failed', err);
+		logRouteError('admin_generate_avatar_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

@@ -54,7 +54,7 @@ const streamSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			},
 		});
 	} catch (err) {
-		logRouteError(request.log, 'stream_session_failed', err, { session_id: request.params.sessionId });
+		logRouteError('stream_session_failed', err, { session_id: request.params.sessionId });
 		if (err instanceof ImageUploadTimeoutError) {
 			return apiError(408, err.message, 'IMAGE_UPLOAD_TIMEOUT');
 		}

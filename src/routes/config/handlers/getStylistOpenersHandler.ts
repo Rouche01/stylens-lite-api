@@ -2,6 +2,7 @@ import { error, RequestHandler } from 'itty-router';
 import { createStylistOpenersDB } from 'db';
 import { AuthRequest } from 'types';
 import { env } from 'cloudflare:workers';
+import { getLogger } from 'utils/loggerContext';
 
 function etagForVersion(version: number): string {
 	return `"${version}"`;
@@ -38,7 +39,7 @@ const getStylistOpenersHandler: RequestHandler<AuthRequest> = async (request) =>
 			},
 		});
 	} catch (err) {
-		request.log?.error('get_stylist_openers_failed', {}, err);
+		getLogger().error('get_stylist_openers_failed', {}, err);
 		return error(500, 'Internal Server Error');
 	}
 };

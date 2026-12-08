@@ -89,7 +89,7 @@ const getClosetItemsHandler: RequestHandler<ProvisionedAuthRequest> = async (req
 		);
 
 	} catch (err) {
-		logRouteError(request.log, 'get_closet_items_failed', err);
+		logRouteError('get_closet_items_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

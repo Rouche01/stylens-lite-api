@@ -4,6 +4,7 @@ import { createSubscriptionsDB, createUsersDB } from 'db';
 import { ApiRequest, SubscriptionTier } from 'types';
 import { verifyTimingSafe } from 'utils/crypto';
 import { logRouteError } from 'utils/error';
+import { enrichLogger, getServiceLogger } from 'utils/loggerContext';
 
 // RevenueCat Webhook Payload Type (Subset)
 type RevenueCatEvent = {
@@ -23,8 +24,6 @@ type RevenueCatWebhookBody = {
 };
 
 const revenueCatWebhookHandler = async (request: ApiRequest) => {
-    const log = request.log.child({ service: 'revenuecat' });
-
     try {
         const authHeader = request.headers.get('Authorization');
         const webhookSecret = env.REVENUECAT_WEBHOOK_SECRET;
@@ -46,11 +45,11 @@ const revenueCatWebhookHandler = async (request: ApiRequest) => {
         const user = await userDB.getUserById(userId);
 
         if (!user) {
-            log.warn('revenuecat_user_not_found', { db_user_id: userId });
+            getServiceLogger('revenuecat').warn('revenuecat_user_not_found', { db_user_id: userId });
             return error(404, 'User not found');
         }
 
-        request.log = log.child({
+        enrichLogger({
             auth_id: user.auth_id,
             db_user_id: userId,
         });
@@ -116,7 +115,7 @@ const revenueCatWebhookHandler = async (request: ApiRequest) => {
             status: 200,
         });
     } catch (err) {
-        logRouteError(log, 'revenuecat_webhook_failed', err);
+        logRouteError('revenuecat_webhook_failed', err, { service: 'revenuecat' });
         if (err instanceof Error) {
             return error(400, err.message);
         }

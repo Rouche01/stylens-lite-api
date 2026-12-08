@@ -23,6 +23,7 @@ import {
 import { boxInCrop, closetTilePad, nativeAspectFocusWindow, padPercentBox } from 'utils/bounding_box';
 import { getImageDimensions } from 'utils/image.utils';
 import { logRouteError } from 'utils/error';
+import { getLogger } from 'utils/loggerContext';
 import {
 	CLOSET_SCREEN_FALLBACK_ASPECT,
 	PreviewBox,
@@ -111,7 +112,6 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 					label: details.label,
 					boundingBox: wear.bounding_box,
 					category: details.category,
-					log: request.log,
 					signal: request.signal,
 				});
 			}
@@ -143,7 +143,7 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 					subcategory: details.subcategory,
 				});
 				if (packshotHints.appearance.reconciled) {
-					request.log.info('closet_appearance_reconciled', {
+					getLogger().info('closet_appearance_reconciled', {
 						closet_item_id: itemId,
 						extract_label: details.label,
 						extract_color: details.color,
@@ -160,7 +160,6 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 					meanLuma,
 					category: details.category,
 					subcategory: details.subcategory,
-					log: request.log,
 					signal: request.signal,
 				});
 				const persistPackshot = requestUrl.searchParams.get('persist') === '1';
@@ -296,7 +295,7 @@ const previewClosetItemHandler: RequestHandler<ApiRequest> = async (request) => 
 
 		return previewHtml(html);
 	} catch (err) {
-		logRouteError(request.log, 'preview_closet_item_failed', err, { item_id: request.params.id });
+		logRouteError('preview_closet_item_failed', err, { item_id: request.params.id });
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}
@@ -311,7 +310,6 @@ async function buildPackshotFace(params: {
 	meanLuma?: number | null;
 	category?: string | null;
 	subcategory?: string | null;
-	log: ApiRequest['log'];
 	signal?: AbortSignal;
 }): Promise<{ url: string; note: string; model: string; r2Key?: string }> {
 	if (!params.sourceUrl) {
@@ -340,7 +338,7 @@ async function buildPackshotFace(params: {
 		};
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : 'Packshot failed';
-		params.log.warn('preview_face_packshot_failed', { error: msg });
+		getLogger().warn('preview_face_packshot_failed', { error: msg });
 		return { url: '', note: msg.slice(0, 200), model: '' };
 	}
 }
@@ -350,9 +348,9 @@ async function buildSamFace(params: {
 	label: string;
 	boundingBox: { x: number; y: number; width: number; height: number };
 	category?: string | null;
-	log: ApiRequest['log'];
 	signal?: AbortSignal;
 }): Promise<{ url: string; note: string; model: string }> {
+	const log = getLogger();
 	try {
 		const cutoutService = createCutoutService(env);
 		const result = await cutoutService.cutoutFaceFromR2({
@@ -368,7 +366,7 @@ async function buildSamFace(params: {
 		}`;
 
 		if (!result.verdict.ok) {
-			params.log?.warn('preview_face_quality_reject', {
+			log.warn('preview_face_quality_reject', {
 				reason: result.verdict.reason,
 				opaque_frac: result.quality.opaqueFrac,
 				opaque_bbox_frac: result.quality.opaqueBboxFrac,
@@ -400,7 +398,7 @@ async function buildSamFace(params: {
 			const matteQuality = await evaluateFaceCutoutPng(faceBytes, result.maskScore ?? null);
 			const matteVerdict = passesFaceQuality(matteQuality, { category: params.category });
 			if (!matteVerdict.ok) {
-				params.log?.warn('preview_face_matte_quality_reject', {
+				log.warn('preview_face_matte_quality_reject', {
 					reason: matteVerdict.reason,
 					opaque_frac: matteQuality.opaqueFrac,
 					mean_luma: matteQuality.meanLuma,
@@ -421,7 +419,7 @@ async function buildSamFace(params: {
 			return { url: await signDownloadUrlForKey(matteKey), note, model };
 		} catch (matteErr) {
 			const matteMsg = matteErr instanceof Error ? matteErr.message : 'BiRefNet failed';
-			params.log?.warn('preview_face_birefnet_failed', { error: matteMsg });
+			log.warn('preview_face_birefnet_failed', { error: matteMsg });
 			note = `SAM ok; BiRefNet skipped (${matteMsg.slice(0, 120)}). ${qualityNote}`;
 			return { url: samUrl, note, model };
 		}
@@ -432,7 +430,7 @@ async function buildSamFace(params: {
 				: err instanceof Error
 					? err.message
 					: 'SAM cutout failed';
-		params.log?.warn('preview_face_sam_failed', { error: msg });
+		log.warn('preview_face_sam_failed', { error: msg });
 		return { url: '', note: msg.slice(0, 200), model: '' };
 	}
 }

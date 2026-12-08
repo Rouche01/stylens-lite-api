@@ -18,6 +18,7 @@ import { env } from 'cloudflare:workers';
 import { ApiRequest, AuthRequest } from 'types';
 import type { OutfitExtractionResponse } from 'types/outfit_extraction';
 import { logRouteError } from 'utils/error';
+import { getLogger } from 'utils/loggerContext';
 
 type ExtractOutfitBody = {
 	imageUrl?: string;
@@ -88,9 +89,10 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 			return error(400, 'cachedExtraction must include an items array');
 		}
 
+		const log = getLogger();
 		const identityRunId = mintIdentityRunId();
 		if (cachedExtraction) {
-			request.log.info('outfit_extract_cached_reuse', {
+			log.info('outfit_extract_cached_reuse', {
 				identity_run_id: identityRunId,
 				item_count: cachedExtraction.items.length,
 				image_key: imageKey,
@@ -113,7 +115,7 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 		});
 
 		if (!processed) {
-			request.log.warn('outfit_extraction_empty_result', { identity_run_id: identityRunId });
+			log.warn('outfit_extraction_empty_result', { identity_run_id: identityRunId });
 			return error(400, 'Failed to extract outfit items');
 		}
 
@@ -125,14 +127,14 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 				items: processed.items,
 			});
 		} catch (err) {
-			request.log.warn('garment_face_enqueue_hook_failed', {
+			log.warn('garment_face_enqueue_hook_failed', {
 				outfit_id: processed.outfit_id,
 				error_message: err instanceof Error ? err.message : String(err),
 			});
 		}
 
 		const summary = summarizeIdentityRunItems(processed.items);
-		request.log.info(
+		log.info(
 			IdentityRunLogEvents.JOB_COMPLETED,
 			identityRunCompletedLogContext({
 				identity_run_id: identityRunId,
@@ -186,7 +188,7 @@ const extractOutfitHandler: RequestHandler<ApiRequest> = async (request) => {
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'extract_outfit_failed', err);
+		logRouteError('extract_outfit_failed', err);
 		if (err instanceof IdentityBusyError) {
 			// Eval/admin sync extract only — production capture uses the queue (auto-retry ~30s).
 			// Resolve HTTP never throws IdentityBusyError.

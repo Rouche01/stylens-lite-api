@@ -48,7 +48,7 @@ const embedClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'admin_identity_embed_failed', err);
+		logRouteError('admin_identity_embed_failed', err);
 		return identityRouteError(
 			err,
 			'Request body must be JSON: { imageKey, boundingBox, userId?, category?, id?, closetItemId? }'

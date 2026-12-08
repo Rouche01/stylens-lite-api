@@ -94,7 +94,7 @@ const getClosetItemDetailsHandler: RequestHandler<ProvisionedAuthRequest> = asyn
 		});
 
 	} catch (err) {
-		logRouteError(request.log, 'get_closet_item_details_failed', err, { item_id: request.params.id });
+		logRouteError('get_closet_item_details_failed', err, { item_id: request.params.id });
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

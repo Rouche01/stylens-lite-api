@@ -56,7 +56,7 @@ const resolveClosetMatchHandler: RequestHandler<ApiRequest> = async (request) =>
 		if (err instanceof ClosetMatchResolvedError) {
 			return error(409, err.message);
 		}
-		logRouteError(request.log, 'resolve_closet_match_failed', err);
+		logRouteError('resolve_closet_match_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

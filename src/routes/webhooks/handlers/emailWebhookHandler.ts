@@ -4,13 +4,14 @@ import { createEmailSendsDB, createUserEmailPrefsDB } from 'db';
 import { createEmailProvider } from 'services/email/providers';
 import { ApiRequest } from 'types';
 import { logRouteError } from 'utils/error';
+import { getServiceLogger } from 'utils/loggerContext';
 
 /**
  * ESP webhook ingress. Provider verifies signature + normalizes; D1 is updated here.
  * Configure Resend → POST {EMAIL_API_BASE_URL}/webhooks/email
  */
 const emailWebhookHandler: RequestHandler<ApiRequest> = async (request) => {
-	const log = request.log.child({ service: 'email_webhook' });
+	const log = getServiceLogger('email_webhook');
 
 	try {
 		const provider = createEmailProvider(env);
@@ -72,7 +73,7 @@ const emailWebhookHandler: RequestHandler<ApiRequest> = async (request) => {
 
 		return json({ ok: true, matched: true, status: updated.status });
 	} catch (err) {
-		logRouteError(log, 'email_webhook_failed', err);
+		logRouteError('email_webhook_failed', err, { service: 'email_webhook' });
 		return error(500, 'Internal Server Error');
 	}
 };

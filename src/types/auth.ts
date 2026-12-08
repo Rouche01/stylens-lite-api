@@ -1,8 +1,6 @@
 import { IRequest } from "itty-router";
-import { Logger } from "utils/logger.utils";
 
 export type ApiRequest = IRequest & {
-	log: Logger;
 	isAdmin?: boolean;
 };
 

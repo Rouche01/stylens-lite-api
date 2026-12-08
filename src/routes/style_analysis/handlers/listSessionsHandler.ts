@@ -45,7 +45,7 @@ const listSessionsHandler: RequestHandler<ProvisionedAuthRequest> = async (reque
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'list_sessions_failed', err);
+		logRouteError('list_sessions_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

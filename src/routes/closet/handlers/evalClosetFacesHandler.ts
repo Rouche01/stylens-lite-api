@@ -114,7 +114,7 @@ const evalClosetFacesHandler: RequestHandler<ApiRequest> = async (request) => {
 		if (err instanceof EvalUserResetError) {
 			return error(err.status, err.message);
 		}
-		logRouteError(request.log, 'eval_closet_faces_failed', err);
+		logRouteError('eval_closet_faces_failed', err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

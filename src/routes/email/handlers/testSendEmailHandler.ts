@@ -4,6 +4,7 @@ import { ApiRequest } from 'types';
 import { createEmailProvider } from 'services/email/providers';
 import { renderEmailTemplate } from 'services/email/templates';
 import { buildUnsubscribeUrl } from 'utils/email_unsubscribe.utils';
+import { getLogger } from 'utils/loggerContext';
 
 type Body = {
 	to?: string;
@@ -42,7 +43,7 @@ const testSendEmailHandler: RequestHandler<ApiRequest> = async (request) => {
 			secret: env.EMAIL_UNSUBSCRIBE_SECRET,
 		});
 	} catch (err) {
-		request.log.warn('test_send_unsub_url_skipped', {}, err);
+		getLogger().warn('test_send_unsub_url_skipped', {}, err);
 	}
 
 	const rendered = renderEmailTemplate('activation_d0', {
@@ -69,7 +70,7 @@ const testSendEmailHandler: RequestHandler<ApiRequest> = async (request) => {
 		],
 	});
 
-	request.log.info('email_test_sent', {
+	getLogger().info('email_test_sent', {
 		to,
 		provider: provider.name,
 		provider_message_id: result.providerMessageId,

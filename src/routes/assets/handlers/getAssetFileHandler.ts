@@ -1,6 +1,7 @@
 import { error, RequestHandler } from 'itty-router';
 import { env } from 'cloudflare:workers';
 import { AuthRequest } from 'types';
+import { getLogger } from 'utils/loggerContext';
 import { getR2ObjectBytes, r2BytesResponse } from 'utils/r2.utils';
 
 /**
@@ -40,7 +41,7 @@ const getAssetFileHandler: RequestHandler<AuthRequest> = async (request) => {
 
 		return r2BytesResponse(object.bytes, headers);
 	} catch (err) {
-		request.log.error('asset_file_proxy_failed', { key }, err);
+		getLogger().error('asset_file_proxy_failed', { key }, err);
 		return error(500, 'Failed to fetch asset');
 	}
 };

@@ -1,5 +1,4 @@
 import { error, Router } from 'itty-router';
-import { loggingMiddleware } from './middlewares/loggingMiddleware';
 import styleAnalysisRouter from './routes/style_analysis';
 import assetsRouter from './routes/assets';
 import usersRouter from './routes/users';
@@ -19,11 +18,8 @@ import { runActivationD0Job } from './jobs/activation_d0';
 import { runDailyStyleNudgeJob } from './jobs/daily_style_nudge';
 import { enqueueClosetVectorBackfillScan } from './services/identity/jobs/closetVectorRepair';
 import { dispatchQueue } from './queues';
-import type { ApiRequest } from './types';
 
 const router = Router();
-
-router.all('*', loggingMiddleware);
 
 // Mount the style analysis router at the /style-analysis path
 router.all('/style-analysis/*', styleAnalysisRouter.fetch);
@@ -58,9 +54,6 @@ export default {
 				...(sessionId ? { sessionId } : {}),
 			},
 		});
-
-		const apiRequest = request as ApiRequest;
-		apiRequest.log = log;
 
 		const response = await runWithExecutionContext(ctx, () =>
 			runWithLogger(log, async () => {

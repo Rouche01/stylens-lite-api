@@ -3,6 +3,7 @@ import { createUserEmailPrefsDB } from 'db';
 import { error, RequestHandler } from 'itty-router';
 import { ProvisionedAuthRequest } from 'types';
 import { UserEmailPrefs } from 'db/types';
+import { getLogger } from 'utils/loggerContext';
 
 type UpdateEmailPrefsBody = {
 	marketingOptIn?: boolean;
@@ -28,7 +29,7 @@ const updateEmailPrefsHandler: RequestHandler<ProvisionedAuthRequest> = async (r
 		const prefsDB = createUserEmailPrefsDB(env.GOSTYLENS_DB);
 		const prefs = await prefsDB.updateMarketingOptIn(userId, body.marketingOptIn);
 
-		request.log.info('email_prefs_updated', {
+		getLogger().info('email_prefs_updated', {
 			user_id: userId,
 			marketing_opt_in: body.marketingOptIn,
 		});
@@ -37,7 +38,7 @@ const updateEmailPrefsHandler: RequestHandler<ProvisionedAuthRequest> = async (r
 			headers: { 'Content-Type': 'application/json' },
 		});
 	} catch (err) {
-		request.log.error('email_prefs_update_failed', {}, err);
+		getLogger().error('email_prefs_update_failed', {}, err);
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

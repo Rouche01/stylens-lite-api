@@ -69,7 +69,7 @@ const generateTryonHandler: RequestHandler<ApiRequest> = async (request) => {
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'admin_generate_tryon_failed', err);
+		logRouteError('admin_generate_tryon_failed', err);
 		if (err instanceof SyntaxError) {
 			return error(400, 'Request body must be JSON: { avatarImageKey, garmentImageKey, clothType }');
 		}

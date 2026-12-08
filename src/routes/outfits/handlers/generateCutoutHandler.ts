@@ -89,7 +89,7 @@ const generateCutoutHandler: RequestHandler<ApiRequest> = async (request) => {
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'admin_generate_cutout_failed', err);
+		logRouteError('admin_generate_cutout_failed', err);
 		if (err instanceof SyntaxError) {
 			return error(400, 'Request body must be JSON: { imageKey, label? , boundingBox? }');
 		}

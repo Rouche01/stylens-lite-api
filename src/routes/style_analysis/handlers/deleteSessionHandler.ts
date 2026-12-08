@@ -29,7 +29,7 @@ const deleteSessionHandler: RequestHandler<ProvisionedAuthRequest> = async (requ
 			}
 		);
 	} catch (err) {
-		logRouteError(request.log, 'delete_session_failed', err, { session_id: request.params.sessionId });
+		logRouteError('delete_session_failed', err, { session_id: request.params.sessionId });
 		if (err instanceof Error) {
 			return error(400, err.message);
 		}

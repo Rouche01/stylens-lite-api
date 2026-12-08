@@ -23,7 +23,7 @@ Cloudflare Workers API for **GoStylens**: style-analysis sessions, users, subscr
 src/
   index.ts          # fetch + scheduled + queue entrypoints
   routes/<domain>/  # Router + handlers/ (one handler file per endpoint)
-  middlewares/      # auth, admin key, dbId, feature flags, logging
+  middlewares/      # auth, admin key, dbId, feature flags
   services/         # domain logic; many use providers/*.provider.ts factories
   db/               # D1 access helpers
   queues/           # queue consumers (dispatched from src/queues/index.ts)
@@ -70,7 +70,7 @@ Do **not** invent new top-level scripts unless needed; extend existing ones.
 2. Domain routers live in `src/routes/<name>/index.ts` with `Router({ base: '/…' })`.
 3. Handlers are default-exported functions in `handlers/*Handler.ts`.
 4. Auth: `authMiddleware` (Bearer JWT) and/or `adminApiKeyMiddleware`; user-scoped routes usually also use `dbIdMiddleware`.
-5. Attach logging via `request.log` (from `loggingMiddleware` / root fetch). Prefer `log.info|warn|error|debug` with snake_case event names — not `console.log` in new code.
+5. Logging is invocation-scoped via `AsyncLocalStorage` (`utils/loggerContext`: `getLogger()`, `getServiceLogger()`, `withLogContext()`, `enrichLogger()`). Prefer `log.info|warn|error|debug` with snake_case event names — not `console.log` in new code.
 6. Client errors: use `apiError(status, message, code?)` from `utils/error`. Codes are auto-prefixed `STYLENS_`. Expected client failures (limits, not found, upload timeout) should log as **warn**, not error (`logRouteError` / `isExpectedClientError`).
 
 ### Providers

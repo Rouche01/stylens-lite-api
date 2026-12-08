@@ -44,7 +44,7 @@ const queryClosetCropHandler: RequestHandler<ApiRequest> = async (request) => {
 			status: 200,
 		});
 	} catch (err) {
-		logRouteError(request.log, 'admin_identity_query_failed', err);
+		logRouteError('admin_identity_query_failed', err);
 		return identityRouteError(
 			err,
 			'Request body must be JSON: { imageKey, boundingBox, userId?, category?, topK? }'
